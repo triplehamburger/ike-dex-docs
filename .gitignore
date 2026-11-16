@@ -50,3 +50,8 @@ work/
 # OS
 .DS_Store
 Thumbs.db
+
+# Python packaging output (utilities/pyproject.toml)
+*.egg-info/
+build/
+dist/

@@ -1,0 +1,32 @@
+# Packaging for the ingestion converter tools. One install puts the commands below on the PATH;
+# each script still runs on its own (python utilities/document_to_asciidoc.py ...).
+#
+#   pip install ./utilities                     # converter and fidelity check
+#   pip install "./utilities[ocr]"              # also the OCR packages (about 160 MB)
+#   pip install -c utilities/requirements.lock ./utilities   # exactly the versions that were tested
+#
+# Pandoc (and Prince, for PDF output) are system programs and are not installed by pip.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ike-ingest-tools"
+version = "0.1.0"
+description = "Convert PDF and Word sources to AsciiDoc and check the result against the source."
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+ocr = ["easyocr>=1.7", "tesserocr>=2.8"]
+
+[project.scripts]
+ike-convert = "document_to_asciidoc:main"
+ike-fidelity = "check_fidelity:main"
+
+[tool.setuptools]
+py-modules = ["document_to_asciidoc", "pdf_to_asciidoc", "picture_tables", "structure_pages", "check_fidelity"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
