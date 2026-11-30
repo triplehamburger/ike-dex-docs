@@ -1,0 +1,258 @@
+{
+  "K071489": {
+    "convert": {
+      "exit": 0,
+      "seconds": 2.2,
+      "engine": "layout"
+    },
+    "fidelity": {
+      "exit": 1,
+      "seconds": 11.1
+    },
+    "measure": {
+      "pdf_pages": 8,
+      "pdf_words": 1906,
+      "adoc_chars": 14236,
+      "words_missing": 25,
+      "words_missing_pct": 1.31,
+      "words_extra": 290,
+      "pdf_tables": 12,
+      "adoc_tables": 12,
+      "table_cells_compared": 345,
+      "table_cells_matched": 345,
+      "table_cells_matched_pct": 100.0,
+      "tables_with_unmatched_cells": [],
+      "headings_by_level": {
+        "h1": 1,
+        "h2": 15
+      },
+      "ordered_items": 27,
+      "bullet_items": 0,
+      "numbered_bold_paragraphs": 0,
+      "pdf_italic_words": 40,
+      "pdf_bold_words": 119,
+      "adoc_italic_words": 32,
+      "adoc_bold_words": 46,
+      "pdf_images": 0,
+      "adoc_images": 0
+    },
+    "repeat_identical": true
+  },
+  "K242783": {
+    "convert": {
+      "exit": 0,
+      "seconds": 14.9,
+      "engine": "tagged"
+    },
+    "fidelity": {
+      "exit": 0,
+      "seconds": 9.1
+    },
+    "measure": {
+      "pdf_pages": 2,
+      "pdf_words": 584,
+      "adoc_chars": 4108,
+      "words_missing": 29,
+      "words_missing_pct": 4.97,
+      "words_extra": 50,
+      "pdf_tables": 1,
+      "adoc_tables": 1,
+      "table_cells_compared": 10,
+      "table_cells_matched": 6,
+      "table_cells_matched_pct": 60.0,
+      "tables_with_unmatched_cells": [
+        {
+          "pdf_table": 1,
+          "cells": 10,
+          "matched": 6,
+          "first_missing": [
+            "product",
+            "regulation",
+            "code(s)"
+          ]
+        }
+      ],
+      "headings_by_level": {
+        "h1": 1,
+        "h2": 2,
+        "h3": 4
+      },
+      "ordered_items": 11,
+      "bullet_items": 0,
+      "numbered_bold_paragraphs": 0,
+      "pdf_italic_words": 0,
+      "pdf_bold_words": 106,
+      "adoc_italic_words": 0,
+      "adoc_bold_words": 83,
+      "pdf_images": 1,
+      "adoc_images": 1
+    },
+    "repeat_identical": true
+  },
+  "K242843": {
+    "convert": {
+      "exit": 0,
+      "seconds": 16.7,
+      "engine": "tagged"
+    },
+    "fidelity": {
+      "exit": 1,
+      "seconds": 13.6
+    },
+    "measure": {
+      "pdf_pages": 12,
+      "pdf_words": 4075,
+      "adoc_chars": 28103,
+      "words_missing": 61,
+      "words_missing_pct": 1.5,
+      "words_extra": 241,
+      "pdf_tables": 13,
+      "adoc_tables": 7,
+      "table_cells_compared": 360,
+      "table_cells_matched": 290,
+      "table_cells_matched_pct": 80.56,
+      "tables_with_unmatched_cells": [
+        {
+          "pdf_table": 1,
+          "cells": 18,
+          "matched": 14,
+          "first_missing": [
+            "product",
+            "regulation",
+            "code(s)"
+          ]
+        },
+        {
+          "pdf_table": 2,
+          "cells": 29,
+          "matched": 23,
+          "first_missing": [
+            "device & predicate",
+            "device:",
+            "predicate:"
+          ]
+        },
+        {
+          "pdf_table": 3,
+          "cells": 26,
+          "matched": 23,
+          "first_missing": [
+            "expected",
+            "range",
+            "(\u00b5g/ml)"
+          ]
+        },
+        {
+          "pdf_table": 4,
+          "cells": 2,
+          "matched": 0,
+          "first_missing": [
+            "concentration",
+            "(\u00b5g/ml)"
+          ]
+        },
+        {
+          "pdf_table": 5,
+          "cells": 2,
+          "matched": 0,
+          "first_missing": [
+            "aris",
+            "hiq/optiread"
+          ]
+        },
+        {
+          "pdf_table": 6,
+          "cells": 107,
+          "matched": 93,
+          "first_missing": [
+            "ea",
+            "ea",
+            "eval"
+          ]
+        },
+        {
+          "pdf_table": 7,
+          "cells": 107,
+          "matched": 93,
+          "first_missing": [
+            "ea",
+            "ea",
+            "eval"
+          ]
+        },
+        {
+          "pdf_table": 8,
+          "cells": 47,
+          "matched": 36,
+          "first_missing": [
+            "\u2265 1",
+            "\u2265 1",
+            "evaluable"
+          ]
+        },
+        {
+          "pdf_table": 9,
+          "cells": 3,
+          "matched": 0,
+          "first_missing": [
+            "percent",
+            "difference",
+            "(95% ci)"
+          ]
+        },
+        {
+          "pdf_table": 10,
+          "cells": 2,
+          "matched": 0,
+          "first_missing": [
+            "read",
+            "method"
+          ]
+        },
+        {
+          "pdf_table": 11,
+          "cells": 2,
+          "matched": 0,
+          "first_missing": [
+            "exact",
+            "no. (%)"
+          ]
+        },
+        {
+          "pdf_table": 12,
+          "cells": 2,
+          "matched": 0,
+          "first_missing": [
+            "trending",
+            "noted"
+          ]
+        },
+        {
+          "pdf_table": 13,
+          "cells": 13,
+          "matched": 8,
+          "first_missing": [
+            "minimum inhibitory concentrations (\u00b5g/ml)a",
+            "susceptible",
+            "intermediate"
+          ]
+        }
+      ],
+      "headings_by_level": {
+        "h1": 1,
+        "h2": 9,
+        "h3": 21
+      },
+      "ordered_items": 12,
+      "bullet_items": 5,
+      "numbered_bold_paragraphs": 0,
+      "pdf_italic_words": 640,
+      "pdf_bold_words": 311,
+      "adoc_italic_words": 658,
+      "adoc_bold_words": 48,
+      "pdf_images": 1,
+      "adoc_images": 1
+    },
+    "repeat_identical": true
+  }
+}

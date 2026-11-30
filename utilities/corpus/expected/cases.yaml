@@ -1,0 +1,57 @@
+# Hand-verified cases. Each was checked by reading the rendered PDF page, not a tool's output.
+# kinds:
+#   text-in-section   the section (from its heading to the next heading of the same level) holds the
+#                     phrase, as running text, and none of the forbidden strings
+#   table-cells       the table with this caption holds every one of these cells
+#   headings          the headings of this level, in order, start with these strings
+# known_failing: true marks a defect that is open; the test passes while it fails and fails when it
+# starts to pass, so the flag gets removed with the fix.
+cases:
+  - id: k071489-h3-paragraph-is-not-a-table
+    pdf: K071489
+    page: 2
+    kind: text-in-section
+    section: "H. Intended Use:"
+    phrase: "This test is intended for over the counter (OTC) consumer use as the first step in a 2-step process to provide consumers with information concerning the presence or absence of the above stated drugs in a urine sample."
+    forbid: ["|==="]
+    known_failing: true
+    note: >
+      Item 3 "Special conditions for use statement(s)" is a plain paragraph in the PDF. The layout
+      engine reads its left-aligned lines as a borderless four-column table and cuts the sentence
+      across cells.
+
+  - id: k071489-sections-a-to-o
+    pdf: K071489
+    page: 1
+    kind: headings
+    level: 2
+    starts_with: ["A. ", "B. ", "C. ", "D. ", "E. ", "F. ", "G. ", "H. ", "I. ", "J. ", "K. ", "L. ", "M. ", "N. ", "O. "]
+    note: The 15 lettered sections are one level in the PDF; the converter keeps them one level.
+
+  - id: k242843-table-4-trending
+    pdf: K242843
+    page: 10
+    kind: table-cells
+    caption: "Table 4."
+    cells:
+      - "Read Method"
+      - "Organism"
+      - "Total Evaluable for Trending"
+      - "Percent Difference (95% CI)"
+      - "Trending Noted"
+      - "ARIS HiQ/ OptiRead"
+      - "S. pneumoniae"
+      - "168"
+      - "9 (5.4%)"
+      - "79 (47.0%)"
+      - "80 (47.6%)"
+      - "42.3% (33.6% to 50.2%)"
+      - "S. pyogenes"
+      - "82.1% (59.9% to 91.2%)"
+      - "Vizion"
+      - "170"
+      - "44.7% (36.2% to 52.5%)"
+      - "72.7% (45.1% to 85.4%)"
+    note: >
+      ike-fidelity reports this table as lost header rows; the converter's table is complete, so that
+      report is a checker artifact.

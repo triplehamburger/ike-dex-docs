@@ -1,0 +1,13 @@
+# The converter test corpus. The PDFs are not in git: give the folder that holds them with
+# --pdf-dir or the IKE_CORPUS_DIR environment variable. A PDF whose checksum differs is refused.
+# K230440 is listed in the plan but its PDF is not on this machine yet; add it here when it is.
+pdfs:
+  - id: K071489
+    file: K071489.pdf
+    sha256: 98e3155fc47bda5bfc4b8d4d79d8b1ff6f915c45476eb9695170ab2c280043e1
+  - id: K242783
+    file: K242783.pdf
+    sha256: e56909c0b20e3b4c904d517e74687c58da82bb7e7c3556c30ee2acb64c58c7a2
+  - id: K242843
+    file: K242843.pdf
+    sha256: 3567d5e34b9f94e7dc78f4f16b07064ed8c5078859b9bbe847fab7ab3ab726e7
