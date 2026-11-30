@@ -14,11 +14,10 @@ cases:
     section: "H. Intended Use:"
     phrase: "This test is intended for over the counter (OTC) consumer use as the first step in a 2-step process to provide consumers with information concerning the presence or absence of the above stated drugs in a urine sample."
     forbid: ["|==="]
-    known_failing: true
     note: >
-      Item 3 "Special conditions for use statement(s)" is a plain paragraph in the PDF. The layout
-      engine reads its left-aligned lines as a borderless four-column table and cuts the sentence
-      across cells.
+      Item 3 "Special conditions for use statement(s)" is a plain paragraph in the PDF. The PDF draws
+      a filled rectangle behind each of its lines; pdfplumber took the four rectangles for table
+      cells and the converter cut the sentence across them. Fixed by stacked_line_fills.
 
   - id: k071489-sections-a-to-o
     pdf: K071489

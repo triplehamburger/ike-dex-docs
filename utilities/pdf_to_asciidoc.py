@@ -1032,6 +1032,19 @@ def text_grid(chars: list[Ch], page: int) -> Optional[Table]:
     return table
 
 
+def stacked_line_fills(cells: Sequence[tuple]) -> bool:
+    """Rectangles that are not cells: one filled behind each line of a paragraph (a shade or a highlight
+    drawn per line, as in K071489's "Special conditions for use" item). They share a left edge, sit one under
+    another and end where their line ends, so their right edges are ragged. The cells of a table, even of a
+    one-column one, end at the same right edge. ``cells`` are (x0, top, x1, bottom) rectangles."""
+    if len(cells) < 2:
+        return False
+    lefts = _cluster(c[0] for c in cells)
+    rights = _cluster(c[2] for c in cells)
+    tops = _cluster(c[1] for c in cells)
+    return len(lefts) == 1 and len(rights) > 1 and len(tops) == len(cells)
+
+
 def _cluster(values: Iterable[float], tolerance: float = _EDGE_TOL) -> list[float]:
     edges: list[list[float]] = []
     for value in sorted(values):
@@ -2162,6 +2175,8 @@ class TaggedPdfConverter:
             if len(cells) < 2:  # a lone box is a callout, not a table
                 continue
             cells = borders.merge_cells([tuple(c) for c in cells])
+            if stacked_line_fills(cells):  # a shade behind each line of a paragraph, not a table
+                continue
             members: dict[tuple, Cell] = {}
             for rect in cells:
                 members[tuple(rect)] = Cell(header=False, chars=[], rect=tuple(rect), page=number)

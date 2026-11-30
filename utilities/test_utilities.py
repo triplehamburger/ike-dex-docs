@@ -1066,6 +1066,27 @@ class AlignedColumns(unittest.TestCase):
         self.assertEqual(m.aligned_columns(lines, 1, 612)[1], [])
 
 
+class StackedLineFills(unittest.TestCase):
+    """A rectangle filled behind each line of a paragraph is not a table cell (K071489, item H.3)."""
+
+    def test_one_fill_per_line_with_ragged_right_edges_is_not_a_table(self):
+        cells = [(126.0, 541.5, 476.9, 556.0), (126.0, 556.0, 483.8, 569.8),
+                 (126.0, 569.8, 453.8, 583.6), (126.0, 583.6, 378.2, 597.5)]
+        self.assertTrue(m.stacked_line_fills(cells))
+
+    def test_a_grid_is_a_table(self):
+        grid = [(50.0, 100.0, 150.0, 120.0), (150.0, 100.0, 250.0, 120.0),
+                (50.0, 120.0, 150.0, 140.0), (150.0, 120.0, 250.0, 140.0)]
+        self.assertFalse(m.stacked_line_fills(grid))
+
+    def test_a_one_column_table_with_equal_right_edges_is_a_table(self):
+        column = [(50.0, 100.0, 250.0, 120.0), (50.0, 120.0, 250.0, 140.0), (50.0, 140.0, 250.0, 160.0)]
+        self.assertFalse(m.stacked_line_fills(column))
+
+    def test_a_single_cell_is_not_judged(self):
+        self.assertFalse(m.stacked_line_fills([(50.0, 100.0, 250.0, 120.0)]))
+
+
 class CellAlignment(unittest.TestCase):
     """A cell's alignment is judged on the page it was drawn on, and written for the column Asciidoctor applies."""
 
