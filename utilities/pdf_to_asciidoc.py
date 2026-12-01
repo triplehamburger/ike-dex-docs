@@ -1034,15 +1034,19 @@ def text_grid(chars: list[Ch], page: int) -> Optional[Table]:
 
 def stacked_line_fills(cells: Sequence[tuple]) -> bool:
     """Rectangles that are not cells: one filled behind each line of a paragraph (a shade or a highlight
-    drawn per line, as in K071489's "Special conditions for use" item). They share a left edge, sit one under
-    another and end where their line ends, so their right edges are ragged. The cells of a table, even of a
-    one-column one, end at the same right edge. ``cells`` are (x0, top, x1, bottom) rectangles."""
+    drawn per line, as in K071489's "Special conditions for use" item). They sit one under another, one to a
+    row, and each is as wide as its own line, so at least one side is ragged: the right side of left-aligned
+    text, the left side of right-aligned text, both sides of centred text or of a hanging indent. The cells
+    of a table, even of a one-column one, line up on both sides. Several rectangles in a row are columns,
+    which is a table. ``cells`` are (x0, top, x1, bottom) rectangles.
+
+    Not caught, because geometry cannot tell them apart: lines of equal width. Those stay a one-column
+    table, as do the header fragments pdfplumber finds in K242843 and K230440."""
     if len(cells) < 2:
         return False
-    lefts = _cluster(c[0] for c in cells)
-    rights = _cluster(c[2] for c in cells)
-    tops = _cluster(c[1] for c in cells)
-    return len(lefts) == 1 and len(rights) > 1 and len(tops) == len(cells)
+    one_per_row = len(_cluster(c[1] for c in cells)) == len(cells)
+    ragged = len(_cluster(c[0] for c in cells)) > 1 or len(_cluster(c[2] for c in cells)) > 1
+    return one_per_row and ragged
 
 
 def _cluster(values: Iterable[float], tolerance: float = _EDGE_TOL) -> list[float]:

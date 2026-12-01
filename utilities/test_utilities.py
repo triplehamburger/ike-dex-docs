@@ -1083,6 +1083,23 @@ class StackedLineFills(unittest.TestCase):
         column = [(50.0, 100.0, 250.0, 120.0), (50.0, 120.0, 250.0, 140.0), (50.0, 140.0, 250.0, 160.0)]
         self.assertFalse(m.stacked_line_fills(column))
 
+    def test_right_aligned_lines_are_not_a_table(self):
+        cells = [(200.0, 100.0, 450.0, 114.0), (230.0, 114.0, 450.0, 128.0), (310.0, 128.0, 450.0, 142.0)]
+        self.assertTrue(m.stacked_line_fills(cells))
+
+    def test_centred_lines_are_not_a_table(self):
+        cells = [(150.0, 100.0, 450.0, 114.0), (190.0, 114.0, 410.0, 128.0), (240.0, 128.0, 360.0, 142.0)]
+        self.assertTrue(m.stacked_line_fills(cells))
+
+    def test_a_first_line_indent_is_not_a_table(self):
+        cells = [(150.0, 100.0, 450.0, 114.0), (126.0, 114.0, 450.0, 128.0), (126.0, 128.0, 450.0, 142.0)]
+        self.assertTrue(m.stacked_line_fills(cells))
+
+    def test_two_columns_with_ragged_widths_are_a_table(self):
+        cells = [(50.0, 100.0, 150.0, 120.0), (150.0, 100.0, 300.0, 120.0),
+                 (50.0, 120.0, 150.0, 140.0), (150.0, 120.0, 300.0, 140.0)]
+        self.assertFalse(m.stacked_line_fills(cells))
+
     def test_a_single_cell_is_not_judged(self):
         self.assertFalse(m.stacked_line_fills([(50.0, 100.0, 250.0, 120.0)]))
 
