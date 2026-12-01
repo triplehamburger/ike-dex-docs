@@ -612,7 +612,9 @@ def flow_blocks(lines: list[Line], layout: bool = False, right_edge: float = 0.0
                 current = []
             continue
         starts_item = False
-        if current and abs(line.x0 - current[0].x0) <= _INDENT_TOL:
+        # The line sits at the paragraph's left edge, or left of it: the page opens with the wrapped end of
+        # a list item (hanging indent) and the label of the next item stands out at the label margin.
+        if current and line.x0 <= current[0].x0 + _INDENT_TOL:
             # A line inside a tagged paragraph starts a new item when it carries a label. Anything but a
             # bullet glyph must also follow a finished sentence: "(1) SARS" can be a wrapped enumeration.
             label = parse_label(plain(line_units(line)).lstrip())

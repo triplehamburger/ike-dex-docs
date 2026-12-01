@@ -845,6 +845,24 @@ class Numbering(unittest.TestCase):
                    make_line("2. other things that follow", 72, 112, size=10)]
         self.assertEqual(len(m.flow_blocks(wrapped)), 1)  # a number that does not follow the opening label's
 
+    def test_a_label_at_the_margin_splits_off_the_wrapped_end_of_the_item_before(self) -> None:
+        # a page that opens with the hanging-indent end of item 3, then item 4 at the label margin, all one tag
+        lines = [make_line("VENTANA DP 600 slide scanner to the system.", 99, 100, size=10),
+                 make_line("4. Comparison Information to the predicate device.", 81, 112, size=10),
+                 make_line("wrapped on at the hanging indent.", 99, 124, size=10)]
+        for line in lines:
+            line.owner = 39
+        blocks = m.flow_blocks(lines)
+        self.assertEqual([len(b.lines) for b in blocks], [1, 2])
+        self.assertTrue(m.plain(blocks[1].units).startswith("4. Comparison"))
+
+    def test_a_label_left_of_a_line_that_did_not_end_a_sentence_does_not_split(self) -> None:
+        lines = [make_line("The set is made of parts and the", 99, 100, size=10),
+                 make_line("2. other things that follow", 81, 112, size=10)]
+        for line in lines:
+            line.owner = 39
+        self.assertEqual(len(m.flow_blocks(lines)), 1)
+
 
 class HeadersAndFurniture(unittest.TestCase):
     cell = staticmethod(Tables2.cell)

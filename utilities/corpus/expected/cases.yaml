@@ -4,6 +4,7 @@
 #                     phrase, as running text, and none of the forbidden strings
 #   table-cells       the table with this caption holds every one of these cells
 #   headings          the headings of this level, in order, start with these strings
+#   list-items        the first-level ordered items of the section, in order, start with these strings
 # known_failing: true marks a defect that is open; the test passes while it fails and fails when it
 # starts to pass, so the flag gets removed with the fix.
 cases:
@@ -54,3 +55,20 @@ cases:
     note: >
       ike-fidelity reports this table as lost header rows; the converter's table is complete, so that
       report is a checker artifact.
+
+  - id: k242783-item-4-is-its-own-list-item
+    pdf: K242783
+    page: 2
+    kind: list-items
+    section: "II Review Summary:"
+    starts_with:
+      - "The name and 510(k) number"
+      - "Submitter's statement"
+      - "A description of the device"
+      - "Comparison Information"
+      - "Detailed technical documentation"
+      - "A Design Control Activities Summary"
+    note: >
+      Item 3 runs over the page break and the producer tagged item 4 as part of the same paragraph. The
+      wrapped end of item 3 sits at the hanging indent and the label "4." at the label margin, so the
+      item was not split and the list after it was numbered one short.

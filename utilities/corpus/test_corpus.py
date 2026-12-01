@@ -71,6 +71,13 @@ def check(case: dict, adoc: str) -> None:
         norm = norm_cell(table.replace("|", " | "))
         for cell in case["cells"]:
             assert norm_cell(cell) in norm, f"cell {cell!r} not in the table"
+    elif kind == "list-items":
+        body = section(adoc, case["section"])
+        items = re.findall(r"(?m)^\. (.*)$", body)  # the first level of the ordered list
+        want = case["starts_with"]
+        assert len(items) == len(want), f"{len(items)} list items, expected {len(want)}"
+        for got, start in zip(items, want):
+            assert norm_cell(got).startswith(norm_cell(start)), f"{got[:50]!r} does not start with {start!r}"
     elif kind == "headings":
         marks = "=" * case["level"]
         found = [m.group(1) for m in re.finditer(rf"(?m)^{marks} (.*)$", adoc)]
