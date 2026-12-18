@@ -390,7 +390,7 @@ class DocumentToAsciiDocConverter:
             if self._engine == "tagged":
                 raise ValueError("the PDF has no structure tree, so the tagged engine cannot read it")
             if self._engine == "layout":
-                raise ValueError("the PDF has no text layer (a scan?), so the layout engine cannot read it")
+                raise ValueError("the PDF is tagged or has no text layer, so the layout engine cannot read it")
         self.last_engine = "docling"
 
         from docling.datamodel.base_models import DocumentStream
