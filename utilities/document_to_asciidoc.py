@@ -148,6 +148,16 @@ def _docx_title(data: bytes) -> Optional[str]:
     return title
 
 
+def _docx_has_tables(data: bytes) -> bool:
+    """True when the .docx contains at least one table element in its XML."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            content = archive.read("word/document.xml").decode("utf-8", errors="replace")
+    except (KeyError, zipfile.BadZipFile):
+        return False
+    return "<w:tbl" in content or "<tbl" in content
+
+
 def _heading_lines(lines: list[str]) -> list[tuple[int, int, str]]:
     """(line index, level, text) for each Markdown heading outside code fences."""
     headings = []
@@ -380,6 +390,13 @@ class DocumentToAsciiDocConverter:
         # name must carry the detected extension rather than the caller's.
         stream = DocumentStream(name=f"{stem}{extension}", stream=io.BytesIO(data))
         document = self._docling_converter().convert(stream, raises_on_error=True).document
+
+        # Warn when a .docx has tables but docling extracted none (a known docling limitation).
+        if extension == ".docx" and _docx_has_tables(data) and len(document.tables) == 0:
+            self.notes.append(
+                "the .docx contains tables, but the docling engine did not extract them; "
+                "the table content is lost in the conversion"
+            )
 
         write_images = self._extract_images and images_dir is not None
         with tempfile.TemporaryDirectory() as tmp:
