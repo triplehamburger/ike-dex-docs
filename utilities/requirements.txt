@@ -10,5 +10,9 @@ Pillow>=10
 # pypdfium2 and OpenCV)
 pdfplumber>=0.11
 
+# structure_pages.py imports pdfminer directly (pdfminer.pdftypes.resolve1); pdfplumber
+# happens to pull it in, but the import is direct so declare it.
+pdfminer.six>=20251230
+
 # OCR for tables stored as pictures is optional: see requirements-ocr.txt
 # (document_to_asciidoc.py --no-ocr never loads it).

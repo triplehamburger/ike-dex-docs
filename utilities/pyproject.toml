@@ -1,9 +1,13 @@
 # Packaging for the ingestion converter tools. One install puts the commands below on the PATH;
 # each script still runs on its own (python utilities/document_to_asciidoc.py ...).
 #
-#   pip install ./utilities                     # converter and fidelity check
-#   pip install "./utilities[ocr]"              # also the OCR packages (about 160 MB)
-#   pip install -c utilities/requirements.lock ./utilities   # exactly the versions that were tested
+#   pip install -c utilities/requirements.lock ./utilities          # converter and fidelity check
+#   pip install -c utilities/requirements.lock "./utilities[ocr]"  # also the OCR packages (about 160 MB)
+#
+# Always pass -c utilities/requirements.lock: without it pip resolves the newest docling/torch,
+# and torch >= 2.6 crashes the docling engine on scanned inputs (weights_only change).
+# The lock file is the pip freeze of the environment that was tested; regenerate it after
+# changing dependencies.
 #
 # Pandoc (and Prince, for PDF output) are system programs and are not installed by pip.
 [build-system]

@@ -23,7 +23,10 @@ if [ ! -d "$here/.venv" ]; then
 fi
 
 "$here/.venv/bin/python" -m pip install --upgrade pip
-"$here/.venv/bin/python" -m pip install -r "$here/requirements.txt"
+# Install from the lock file so the environment matches the one that was tested.
+# A bare "pip install -r requirements.txt" resolves to the newest docling/torch, which
+# crashes the docling engine on scanned inputs (torch >= 2.6 weights_only change).
+"$here/.venv/bin/python" -m pip install -c "$here/requirements.lock" -r "$here/requirements.txt"
 if [ "$ocr" = 1 ]; then
-    "$here/.venv/bin/python" -m pip install -r "$here/requirements-ocr.txt"
+    "$here/.venv/bin/python" -m pip install -c "$here/requirements.lock" -r "$here/requirements-ocr.txt"
 fi

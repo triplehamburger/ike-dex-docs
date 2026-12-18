@@ -16,12 +16,15 @@ Install [Pandoc](https://pandoc.org/installing.html), a system dependency of
 The environment was built with Python 3.14 (`PYTHON=python3.14 ./utilities/setup.sh`).
 `docling` pulls in PyTorch and may lag the newest Python release; if installation fails,
 choose an older interpreter and delete `utilities/.venv` first. Without bash (Windows), run
-`python -m pip install -r utilities/requirements.txt` (and `-r utilities/requirements-ocr.txt`
-for OCR) inside the environment.
+`python -m pip install -c utilities/requirements.lock -r utilities/requirements.txt` (and
+`-r utilities/requirements-ocr.txt` for OCR) inside the environment.
 
 `requirements.txt` holds the direct dependencies and `requirements-ocr.txt` the optional OCR
-ones. `requirements.lock` is the `pip freeze` of the working environment; regenerate it after
-changing dependencies: `utilities/.venv/bin/python -m pip freeze > utilities/requirements.lock`.
+ones. **Always install with `-c utilities/requirements.lock`** (as `setup.sh` now does): a bare
+`pip install -r requirements.txt` resolves to the newest docling/torch, and torch ≥ 2.6 crashes
+the docling engine on scanned inputs (the `weights_only` checkpoint change). `requirements.lock`
+is the `pip freeze` of the working environment; regenerate it after changing dependencies:
+`utilities/.venv/bin/python -m pip freeze > utilities/requirements.lock`.
 
 ## Scripts
 
