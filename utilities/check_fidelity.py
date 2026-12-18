@@ -1533,6 +1533,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("-v", "--verbose", action="store_true", help="List every table, not only failures")
     args = parser.parse_args(argv)
 
+    # Check that the input is actually a PDF, not a .docx or other format.
+    if args.pdf.suffix.lower() == ".docx":
+        print("error: check_fidelity.py only supports PDF inputs; .docx conversion cannot be validated", file=sys.stderr)
+        return 2
+    if not args.pdf.exists():
+        print(f"error: PDF file not found: {args.pdf}", file=sys.stderr)
+        return 2
+
     try:
         pdf = PdfModel(args.pdf, args.ignore)
         adoc = AsciiDocModel(args.adoc)
