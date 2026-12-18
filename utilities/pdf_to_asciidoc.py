@@ -685,9 +685,21 @@ def flow_blocks(lines: list[Line], layout: bool = False, right_edge: float = 0.0
             # address, say); only a stray label inside a wrapped line needs the full stop before it
             follows = (label is not None and opened is not None and label.kind == opened.kind
                        and label.kind in ("num", "alpha", "ALPHA") and label.value == opened.value + 1)
+            # A dash bullet at the same indent as the opened item repeats the marker, so it starts the
+            # next item; a dash elsewhere in a wrapped line is an em-dash continuation, not a marker.
+            repeats = (label is not None and opened is not None and label.kind == "bullet"
+                       and opened.kind == "bullet" and label.raw == opened.raw
+                       and abs(line.x0 - current[0].x0) <= _INDENT_TOL)
             starts_item = label is not None and (
-                ended or follows or (label.kind == "bullet" and label.raw not in "-–—")
+                ended or follows or repeats or (label.kind == "bullet" and label.raw not in "-–—")
             )
+        # A line with no label that dedents back to the body margin ends the list above it: the items are
+        # set in from the margin, so a line at the margin itself is text after the list, not an item.
+        if layout and current:
+            opened = parse_label(plain(line_units(current[0])).lstrip())
+            if (opened is not None and parse_label(plain(line_units(line)).lstrip()) is None
+                    and line.x0 < current[0].x0 - _INDENT_TOL):
+                starts_item = True
         if layout and current:
             breaks = starts_item or _layout_break(current[-1], line, current[0], right_edge, pitch)
         else:

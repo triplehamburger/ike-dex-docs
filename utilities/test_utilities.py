@@ -115,6 +115,32 @@ class Paragraphs(unittest.TestCase):
         blocks = m.flow_blocks(lines, layout=True, right_edge=400, pitch=m._line_pitch(lines))
         self.assertEqual(len(blocks), 2)
 
+    def test_repeated_dash_bullets_split_into_items(self) -> None:
+        # A dash bullet at the same indent repeats the marker, so each line is its own item.
+        lines = [make_line("- describe the record model", 90, 100),
+                 make_line("- define the wire format", 90, 115),
+                 make_line("- list the conformance rules", 90, 130)]
+        blocks = m.flow_blocks(lines, layout=True, right_edge=400, pitch=m._line_pitch(lines))
+        self.assertEqual(len(blocks), 3)
+
+    def test_a_dash_inside_a_wrapped_line_is_not_a_marker(self) -> None:
+        # A dash mid-line is an em-dash continuation, not a list marker: the marker only repeats when
+        # the same glyph stands at the start of a line, at the same indent as the opened item. Enough
+        # lines are given for a real pitch, so the break is not a spacing break.
+        lines = [make_line("the record model - define the", 90, 100),
+                 make_line("wire format and list the", 90, 115),
+                 make_line("rules of the wire format", 90, 130),
+                 make_line("and the conformance rules", 90, 145)]
+        blocks = m.flow_blocks(lines, layout=True, right_edge=400, pitch=m._line_pitch(lines))
+        self.assertEqual(len(blocks), 1)
+
+    def test_a_sentence_at_the_margin_ends_the_list(self) -> None:
+        # The items are set in from the margin; a line at the margin itself is text after the list.
+        lines = [make_line("- describe the record model", 90, 100),
+                 make_line("Table 1 lists the core fields.", 72, 116)]
+        blocks = m.flow_blocks(lines, layout=True, right_edge=400, pitch=m._line_pitch(lines))
+        self.assertEqual(len(blocks), 2)
+
 
 class Cells(unittest.TestCase):
     def converter(self) -> m.TaggedPdfConverter:
