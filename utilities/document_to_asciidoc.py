@@ -445,7 +445,7 @@ class DocumentToAsciiDocConverter:
                 layout=layout,
             )
             asciidoc = converter.convert()
-            self.last_engine = "layout" if layout else "tagged"
+            self.last_engine = "layout" if (layout or converter.layout) else "tagged"
             self.notes = converter.notes
             return asciidoc
 

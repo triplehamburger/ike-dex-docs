@@ -108,6 +108,35 @@ class Ch:
     link_title: str = ""  # the link annotation's own text (a tooltip), where it has one
     underline: bool = False  # a thin line is drawn right under it
     rot: int = 0  # 90 when the text runs up the page, -90 when it runs down
+    tagged: bool = True  # False when the structure tree never tagged this character
+
+
+@dataclasses.dataclass
+class UntaggedLoss:
+    """Text the structure tree never tagged, so the tagged engine has to drop it. Every dropped character
+    keeps its geometry so the caller can judge whether the loss is body text or page furniture."""
+
+    chars: list[Ch] = dataclasses.field(default_factory=list)
+
+    @property
+    def words(self) -> int:
+        return len(self.text_runs())
+
+    def text_runs(self) -> list[str]:
+        """The dropped characters as they stood on the page, grouped into runs of consecutive words."""
+        runs: list[list[str]] = []
+        previous: Optional[Ch] = None
+        for ch in sorted(self.chars, key=lambda c: (c.page, c.top, c.x0)):
+            if not ch.text.strip():
+                continue
+            if (previous is None or ch.page != previous.page
+                    or abs(ch.top - previous.top) > 0.5 * max(ch.size, previous.size)
+                    or ch.x0 - previous.x1 > 2 * max(ch.size, previous.size)):
+                runs.append([ch.text])
+            else:
+                runs[-1].append(ch.text)
+            previous = ch
+        return ["".join(run) for run in runs]
 
 
 @dataclasses.dataclass
@@ -145,6 +174,7 @@ def make_char(raw: dict, owner: Optional[int], page: int) -> Ch:
         size=raw.get("size") or (raw["bottom"] - raw["top"]),
         bold=bool(_BOLD_RE.search(font)), italic=bool(_ITALIC_RE.search(font)),
         owner=owner, page=page, rot=rot,
+        tagged=bool(raw.get("tagged", True)),
     )
 
 
@@ -1721,6 +1751,7 @@ class TaggedPdfConverter:
         self.pictures_kept = 0  # pictures left as pictures
         self._callouts = 0  # callout boxes found so far, for their group ids
         self._captioned: set[str] = set()  # kinds of caption written as block titles
+        self.untagged_loss: list[Ch] = []  # characters the structure tree never tagged
 
     def _metadata_title(self) -> str:
         """The PDF's own /Title when it is a title and not a leftover (a file name, an editor's default)."""
@@ -1927,6 +1958,9 @@ class TaggedPdfConverter:
             mcid = run_mcid(raw, previous)
             previous = dict(raw, mcid=mcid) if mcid is not None else None
             if mcid is None:
+                if raw["text"].strip():
+                    ch = make_char(dict(raw, tagged=False), None, number)
+                    self.untagged_loss.append(ch)
                 continue
             owner = self.owner.get((number, mcid))
             ch = make_char(raw, owner, number)
@@ -1943,6 +1977,47 @@ class TaggedPdfConverter:
         mark_links(page, made)
         mark_underlines(page, made)
         return flow, table_owned
+
+    def _tags_lose_body_text(self) -> bool:
+        """True when the structure tree left out enough text that the tagged engine would drop body
+        text. Page furniture (running headers and footers, page numbers) is excluded: those lines repeat
+        at the same height on most pages and are not content. What is left is the text the tags never
+        named, and when it is a real run of words the layout engine has to keep it."""
+        if not self.untagged_loss:
+            return False
+        # Group the dropped characters into lines, then judge each line: a line that repeats at the
+        # same height on most pages is furniture; the rest is what the tags left out of the text.
+        lines: list[tuple[int, float, str]] = []  # (page, top, text)
+        previous: Optional[Ch] = None
+        current: list[str] = []
+        top = 0.0
+        for ch in sorted(self.untagged_loss, key=lambda c: (c.page, c.top, c.x0)):
+            if not ch.text.strip():
+                continue
+            if (previous is not None and ch.page == previous.page
+                    and abs(ch.top - previous.top) <= 0.5 * max(ch.size, previous.size)
+                    and ch.x0 - previous.x1 <= 2 * max(ch.size, previous.size)):
+                # a wide gap between two characters is a space between words
+                if previous is not None and ch.x0 - previous.x1 > 0.18 * max(ch.size, previous.size):
+                    current.append(" ")
+                current.append(ch.text)
+            else:
+                if current:
+                    lines.append((previous.page, top, "".join(current)))
+                current = [ch.text]
+                top = ch.top
+            previous = ch
+        if current:
+            lines.append((previous.page, top, "".join(current)))
+        furniture = self._layout_furniture()
+        body = [text for page, top, text in lines
+                if (re.sub(r"\d+", "#", text.lower()), round(top / 4)) not in furniture]
+        # A run of words is body text when it has at least three words and is not a page number or
+        # a running header (those repeat at the same height on most pages; the furniture check above
+        # already excluded the ones that repeat, but a one-off header or footer can slip through).
+        # A single run of three or more words is enough: the producer left out a sentence, and the
+        # layout engine has to keep it.
+        return any(len(text.split()) >= 3 for text in body)
 
     def _release_misfiled(self, number: int) -> list[Ch]:
         """A producer can tag the text of a header it repeats on the next page as part of a cell above (the
@@ -3343,6 +3418,17 @@ class TaggedPdfConverter:
     def _convert(self) -> str:
         self.has_toc = False
         seq = self._pictures_into_cells(self._resolve_lists(self._attach_captions(self._classify(self._sequence()))))
+        # The tagged engine reads only what the structure tree tags. When the producer left a run of body
+        # text out of the tree, that text is silently dropped; when enough of it is lost, the layout
+        # engine — which reads the page's geometry, tagged or not — keeps it, so the conversion falls
+        # back to layout and says so.
+        if not self.layout and self._tags_lose_body_text():
+            self.layout = True
+            self.notes.append(
+                f"{len(self.untagged_loss)} character(s) the structure tree never tagged were lost to the "
+                "tagged engine; falling back to the layout engine to keep them"
+            )
+            seq = self._pictures_into_cells(self._resolve_lists(self._attach_captions(self._classify(self._sequence_layout()))))
         self._align_margins(seq)
         if self.layout:
             self._cover_title(seq)

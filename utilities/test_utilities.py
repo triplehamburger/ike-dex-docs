@@ -1230,6 +1230,36 @@ class Renderer(unittest.TestCase):
         self.assertEqual(cf.check_tables(pdf, adoc)["banners"]["missing"], [])
 
 
+class UntaggedText(unittest.TestCase):
+    """The structure tree can leave text out: a producer's two-column layout, say. The characters keep
+    their geometry, so the converter groups them into lines and falls back to the layout engine when a
+    run of words is lost, instead of dropping the text."""
+
+    def converter(self, chars: list[m.Ch]) -> m.TaggedPdfConverter:
+        conv = object.__new__(m.TaggedPdfConverter)
+        conv.untagged_loss = chars
+        conv.tables = []
+        conv.owner_kind = {}
+        conv._captioned = set()
+        conv._callouts = 0
+        conv.pdf = type("P", (), {"pages": [type("G", (), {"width": 612, "height": 792, "chars": []})()]})()
+        return conv
+
+    def test_a_lost_sentence_triggers_the_fallback(self) -> None:
+        chars = make_line("describes the second record.", 70, 168, size=12).chars
+        for ch in chars:
+            ch.tagged = False
+        self.assertTrue(self.converter(chars)._tags_lose_body_text())
+
+    def test_a_short_fragment_does_not(self) -> None:
+        chars = make_line("cont.", 70, 168, size=12).chars
+        for ch in chars:
+            ch.tagged = False
+        self.assertFalse(self.converter(chars)._tags_lose_body_text())
+
+    def test_nothing_lost_does_not(self) -> None:
+        self.assertFalse(self.converter([])._tags_lose_body_text())
+
 
 if __name__ == "__main__":
     unittest.main()
