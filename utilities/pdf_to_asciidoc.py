@@ -112,34 +112,6 @@ class Ch:
 
 
 @dataclasses.dataclass
-class UntaggedLoss:
-    """Text the structure tree never tagged, so the tagged engine has to drop it. Every dropped character
-    keeps its geometry so the caller can judge whether the loss is body text or page furniture."""
-
-    chars: list[Ch] = dataclasses.field(default_factory=list)
-
-    @property
-    def words(self) -> int:
-        return len(self.text_runs())
-
-    def text_runs(self) -> list[str]:
-        """The dropped characters as they stood on the page, grouped into runs of consecutive words."""
-        runs: list[list[str]] = []
-        previous: Optional[Ch] = None
-        for ch in sorted(self.chars, key=lambda c: (c.page, c.top, c.x0)):
-            if not ch.text.strip():
-                continue
-            if (previous is None or ch.page != previous.page
-                    or abs(ch.top - previous.top) > 0.5 * max(ch.size, previous.size)
-                    or ch.x0 - previous.x1 > 2 * max(ch.size, previous.size)):
-                runs.append([ch.text])
-            else:
-                runs[-1].append(ch.text)
-            previous = ch
-        return ["".join(run) for run in runs]
-
-
-@dataclasses.dataclass
 class Line:
     chars: list[Ch]
     top: float
@@ -2546,27 +2518,45 @@ class TaggedPdfConverter:
 
     def _merge_tables(self, seq: list[Block]) -> list[Block]:
         """A table that carries on over a page break is one table: the part on the next page, with the
-        header the PDF repeats there, joins it. The repeated header is dropped when the table is written."""
+        header the PDF repeats there, joins it. The repeated header is dropped when the table is written.
+        A heading or a short line can stand between the two parts (a repeated section title on the
+        continuation page, say); the parts still join when the block between them is not content."""
         merged: list[Block] = []
         for block in seq:
             previous = merged[-1] if merged else None
-            if (block.kind == "table" and previous is not None and previous.kind == "table"
-                    and block.payload != previous.payload):
-                first, second = self.tables[previous.payload], self.tables[block.payload]
-                if _continues(first, second, self.pdf.pages[second.first_page - 1].height):
-                    if _repeats_first_row(first, second):  # it is the header, so both copies are one
-                        for cell in first.rows[0] + second.rows[0]:
-                            cell.header = True
-                    shift = _x_edges(first)[0] - _x_edges(second)[0]
-                    for row in second.rows:  # into line with the first part, so the columns are one set
-                        for cell in row:
-                            if cell.rect:
-                                cell.rect = (cell.rect[0] + shift, cell.rect[1], cell.rect[2] + shift, cell.rect[3])
-                                cell.shift += shift
-                    first.rows += second.rows
-                    first.pages |= second.pages
-                    second.emitted = True
-                    continue
+            if block.kind == "table":
+                # the table part this one joins: the block before it, or a heading or short line on the
+                # same page standing between the two parts (a repeated section title, say)
+                part = previous if previous is not None and previous.kind == "table" else None
+                if part is None and previous is not None and previous.kind in ("heading", "para") \
+                        and previous.page == block.page:
+                    # a heading and a line can stand between the two parts (a repeated section title and
+                    # the text under it); the table is the last one before them
+                    for earlier in reversed(merged[:-1]):
+                        if earlier.kind == "table":
+                            part = earlier
+                            break
+                        if earlier.kind not in ("heading", "para"):
+                            break
+                if (part is not None and block.payload != part.payload):
+                    first, second = self.tables[part.payload], self.tables[block.payload]
+                    if _continues(first, second, self.pdf.pages[second.first_page - 1].height):
+                        if _repeats_first_row(first, second):  # it is the header, so both copies are one
+                            for cell in first.rows[0] + second.rows[0]:
+                                cell.header = True
+                        shift = _x_edges(first)[0] - _x_edges(second)[0]
+                        for row in second.rows:  # into line with the first part, so the columns are one set
+                            for cell in row:
+                                if cell.rect:
+                                    cell.rect = (cell.rect[0] + shift, cell.rect[1], cell.rect[2] + shift, cell.rect[3])
+                                    cell.shift += shift
+                        first.rows += second.rows
+                        first.pages |= second.pages
+                        second.emitted = True
+                        # the block between the two parts was not content of its own: it goes with them
+                        if part is not previous:
+                            merged.pop()
+                        continue
             merged.append(block)
         return merged
 

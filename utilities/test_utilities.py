@@ -244,6 +244,26 @@ class Tables(unittest.TestCase):
         other = make_table([["Size", "Type"], ["2", "b"]], page=2, top=40)
         self.assertFalse(m._continues(first, other, 792))
 
+    def test_continuation_joins_past_a_heading_on_the_next_page(self) -> None:
+        # A repeated section title can stand between the two parts of a table that carries on over a
+        # page break; the parts still join, and the heading is not content of its own.
+        conv = self.converter()
+        first = make_table([["Code", "Name"], ["1", "a"]], page=1, top=700)
+        second = make_table([["Code", "Name"], ["2", "b"]], page=2, top=40)
+        conv.tables = [first, second]
+        conv.pdf = type("P", (), {"pages": [type("G", (), {"width": 612, "height": 792})()] * 2})()
+        heading = m._lines_to_block([make_line("1. Purpose (continued)", 72, 62, size=13, bold=True, page=2)])
+        heading.kind, heading.payload, heading.level = "heading", "size", 2
+        seq = [m.Block(kind="table", page=1, top=700, bottom=720, payload=0),
+               m.Block(kind="para", page=1, top=503, bottom=514, payload=None),
+               heading,
+               m.Block(kind="table", page=2, top=40, bottom=60, payload=1)]
+        merged = conv._merge_tables(seq)
+        tables = [b for b in merged if b.kind == "table"]
+        self.assertEqual(len(tables), 1)  # the two parts joined
+        self.assertEqual(len(first.rows), 4)  # both tables' rows merged into one
+        self.assertNotIn(heading, merged)  # the heading went with them
+
     def test_one_column_table_with_a_header_is_a_table(self) -> None:
         def row(*kinds: str) -> dict:
             return {"type": "TR", "children": [{"type": k} for k in kinds]}
