@@ -617,8 +617,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         action=argparse.BooleanOptionalAction,
         default=True,
         help="read tables stored as pictures with three OCR engines (default: on; --no-ocr keeps the "
-        "pictures and downloads nothing). Needs requirements-ocr.txt; first run downloads ~110 MB of "
-        "models; results need checking. Tagged and layout engines only.",
+        "pictures and downloads nothing for the tagged and layout engines). The docling engine runs its "
+        "own OCR regardless. Needs requirements-ocr.txt; first run downloads ~110 MB of models; results "
+        "need checking. Tagged and layout engines only.",
     )
     args = parser.parse_args(argv)
 
