@@ -548,6 +548,11 @@ class Block:
     label_value: int = 0
     label_x: float = 0.0
     content_x: float = 0.0
+    # list context from the structure tree: (depth, ListNumbering). Set when the tags say this is a list
+    # item but the producer left the bullet glyph out of the text layer (Chrome prints a nested <ul> with
+    # no marker characters). Used to synthesize the marker and set the nesting level.
+    list_depth: int = 0
+    list_numbering: str = ""
     # heading
     level: int = 0
     # table / image / callout payload
@@ -1767,6 +1772,10 @@ class TaggedPdfConverter:
         self.table_owned: set[int] = set()
         # Tag type (H1..H6, TOC, TOCI, Caption) of the paragraphs that sit under such a tag.
         self.owner_kind: dict[int, str] = {}
+        # List context of the paragraphs that sit inside an LI: (nesting depth, ListNumbering).
+        # A producer (Chrome) can leave the bullet glyph out of the text layer, so the tags are the
+        # only record that a paragraph is a list item and how deep it sits.
+        self.list_info: dict[int, tuple[int, str]] = {}
         if self.layout:  # no tags to read: tables and paragraphs come from the page layout
             return
         counter = iter(range(10**9))
@@ -1782,27 +1791,39 @@ class TaggedPdfConverter:
                 previous = mcid
             return result
 
-        def leaves(node: dict, page: Optional[int], ctx: Optional[str] = None) -> list[tuple[int, int, int]]:
+        def leaves(node: dict, page: Optional[int], ctx: Optional[str] = None,
+                   lst: Optional[tuple[int, str]] = None) -> list[tuple[int, int, int]]:
             page = node.get("page_number") or page
             if _SEMANTIC_TAG_RE.fullmatch(node["type"]):
                 ctx = node["type"]
+            if node["type"] == "L":  # a list records its depth and numbering for the items inside it
+                depth = (lst[0] if lst else 0) + 1
+                numbering = (node.get("attributes") or {}).get("ListNumbering", "") or (lst[1] if lst else "")
+                lst = (depth, numbering)
             found = []
             if node.get("mcids") and page:
                 owner = next(counter)
                 if ctx:
                     self.owner_kind[owner] = ctx
+                if lst:
+                    self.list_info[owner] = lst
                 for key in mcid_pages(node, page):
                     self.owner[key] = owner
                     found.append((key[0], key[1], owner))
             for child in node.get("children", []):
                 if child["type"] != "Table":
-                    found.extend(leaves(child, page, ctx))
+                    found.extend(leaves(child, page, ctx, lst))
             return found
 
-        def visit(node: dict, page: Optional[int], ctx: Optional[str] = None) -> None:
+        def visit(node: dict, page: Optional[int], ctx: Optional[str] = None,
+                  lst: Optional[tuple[int, str]] = None) -> None:
             page = node.get("page_number") or page
             if _SEMANTIC_TAG_RE.fullmatch(node["type"]):
                 ctx = node["type"]
+            if node["type"] == "L":
+                depth = (lst[0] if lst else 0) + 1
+                numbering = (node.get("attributes") or {}).get("ListNumbering", "") or (lst[1] if lst else "")
+                lst = (depth, numbering)
             if node["type"] == "Table" and node.get("children"):
                 rows = _table_rows(node)
                 if rows and _is_data_table(rows):
@@ -1827,9 +1848,9 @@ class TaggedPdfConverter:
                     )
                     return
             for child in node.get("children", []):
-                visit(child, page, ctx)
+                visit(child, page, ctx, lst)
             if node.get("mcids") and page:
-                found = leaves(node, page, ctx)
+                found = leaves(node, page, ctx, lst)
                 if node["type"] == "Table":
                     self.table_owned.update(owner for _, _, owner in found)
 
@@ -2555,6 +2576,20 @@ class TaggedPdfConverter:
                 block.units[0] = ("\x04" if label.raw == "-" else label.raw, block.units[0][1])
             else:
                 split_label(block)
+                if not block.label and block.owner is not None:
+                    # The tags say this is a list item but the producer left the bullet glyph out of the
+                    # text layer (Chrome prints a nested <ul> with no marker characters). Synthesize the
+                    # marker from the tree so the item keeps its level instead of becoming a paragraph.
+                    lst = self.list_info.get(block.owner)
+                    if lst:
+                        depth, numbering = lst
+                        block.label = "•"
+                        block.label_kind = "bullet"
+                        block.label_value = 0
+                        block.label_x = block.x0
+                        block.content_x = block.x0 + 18
+                        block.list_depth = depth
+                        block.list_numbering = numbering
             out.append(block)
         # centred single lines that follow one another are one title block
         joined: list[Block] = []
@@ -3171,6 +3206,19 @@ class TaggedPdfConverter:
             if not (parent and parent["last"] + 1 == block.label_value):
                 kind = "roman" if kind == "alpha" else "ROMAN"
                 block.label_value = _roman_value(ident)
+
+        # A synthesized bullet from the structure tree (Chrome's nested <ul> with no marker glyphs) uses
+        # the tree's depth and numbering, not the x0 geometry, so the level is exact.
+        if block.list_depth:
+            depth = block.list_depth - 1  # tree depth is 1-based; levels list is 0-based
+            while len(levels) <= depth:
+                levels.append({
+                    "kind": "bullet", "ordered": False, "label_x": block.label_x, "content_x": block.content_x,
+                    "last": 0, "first": 0, "style": "", "fresh": True,
+                })
+            del levels[depth + 1:]
+            levels[depth]["last"] = block.label_value
+            return
 
         while levels and block.label_x < levels[-1]["label_x"] - _INDENT_TOL:
             levels.pop()
