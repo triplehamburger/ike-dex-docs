@@ -28,6 +28,11 @@ is the `pip freeze` of the working environment; regenerate it after changing dep
 
 ## Scripts
 
+After `pip install ./utilities`, the following console scripts are available:
+
+- `ike-convert` — Convert a PDF or Word document to AsciiDoc
+- `ike-fidelity` — Compare a converted AsciiDoc with its source PDF
+
 | Script | Purpose |
 | --- | --- |
 | `document_to_asciidoc.py` | Convert a `.pdf` or `.docx` to AsciiDoc. Tagged PDFs are read from their tags, untagged ones from their layout; scans and Word files go through Docling. |
