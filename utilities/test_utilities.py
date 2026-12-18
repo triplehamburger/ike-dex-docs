@@ -782,7 +782,7 @@ class TableContinuations(unittest.TestCase):
             continuations={(2, 3)}, repeated_header_words=[], tag_repeated_words=[], image_pages={},
             furniture=set(), layout_order_words=None)
         words = [w for row in adoc_cells for c in row for w in cf.tokens(c)]
-        adoc = types.SimpleNamespace(words=words, tables=[{"rows": adoc_cells, "spans": 0}])
+        adoc = types.SimpleNamespace(words=words, tables=[{"rows": adoc_cells, "spans": 0}], title="")
         return pdf, adoc
 
     def test_a_cut_cell_read_whole_is_in_order(self) -> None:

@@ -130,10 +130,14 @@ class AsciiDocModel:
         self.table_ranges: list[tuple[int, int]] = []  # word index ranges that came from tables
         # the document title (= Title) is metadata to Pandoc, not a block
         title = ast.get("meta", {}).get("title", {})
+        self.title = ""
         if title.get("t") == "MetaInlines":
-            self._emit(self._text(title["c"]))
+            title_text = self._text(title["c"])
+            self._emit(title_text)
+            self.title = title_text
         elif title.get("t") == "MetaString":
             self._emit(title["c"])
+            self.title = title["c"]
         self._blocks(ast["blocks"])
         # a table written with no frame or grid is a list set in aligned columns, not a ruled table of the PDF:
         # its words are text in the PDF's reading order
@@ -859,6 +863,11 @@ def check_text(pdf: PdfModel, adoc: AsciiDocModel) -> dict[str, Any]:
     adoc_counts = collections.Counter(adoc.words)
     missing = pdf_counts - adoc_counts
     extra = adoc_counts - pdf_counts
+    # The document title is the file stem (or the PDF's /Title) when the PDF carries none, so its
+    # words are not excess content the converter added.
+    title_extra = collections.Counter(tokens(adoc.title)) - pdf_counts if adoc.title else collections.Counter()
+    if title_extra:
+        extra = extra - title_extra
     pdf_total, adoc_total = sum(pdf_counts.values()), len(adoc.words)
 
     per_page = []
