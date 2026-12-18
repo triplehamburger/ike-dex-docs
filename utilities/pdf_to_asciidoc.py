@@ -1815,6 +1815,59 @@ class TaggedPdfConverter:
     def _skip(self, line_text: str) -> bool:
         return any(p.search(line_text) for p in self.ignore)
 
+    def _margin_number_furniture(self, lines: list[Line]) -> set[int]:
+        """Ids of the characters that are a left-margin line-numbering column, not content.
+
+        Some producers number every line of the body in the margin (FDA prescribing information does).
+        The number is a pure integer (not a section number such as "1.1") standing at the left margin,
+        separated from the body text by a wide gap, and the numbers run 1, 2, 3, ... down the page in
+        one column. A real section heading also begins with a number, but it sits at the body's own
+        indent with no gap before the text, and a section number is a decimal, so neither is touched.
+        The column is only removed when its numbers form a monotone run, so a stray margin digit is
+        left alone. Numbered lines whose body is blank carry only the number; they join the run
+        (keeping it unbroken) and are removed whole. Two-column pages carry the column per x0, so a
+        page whose columns interleave is still handled."""
+        # (line, number chars, value, bare) grouped by the column's x0
+        columns: dict[float, list[tuple[Line, list[Ch], int, bool]]] = collections.defaultdict(list)
+        for line in lines:
+            visible = [c for c in line.chars if c.text.strip()]
+            if len(visible) < 1:
+                continue
+            number_chars: list[Ch] = []
+            for c in visible:
+                if c.text.strip().isdigit() and c.x0 <= 60:
+                    number_chars.append(c)
+                else:
+                    break
+            if not number_chars:
+                continue
+            # a section number such as "1.1" is a decimal, not a line number
+            if len(visible) > len(number_chars) and visible[len(number_chars)].text == ".":
+                continue
+            value = int("".join(c.text for c in number_chars))
+            if len(visible) <= len(number_chars):
+                # a numbered line with a blank body: the number alone
+                columns[round(number_chars[0].x0)].append((line, number_chars, value, True))
+            elif visible[len(number_chars)].x0 - number_chars[-1].x1 < 5:
+                continue  # the number must stand clear of the body text
+            else:
+                columns[round(number_chars[0].x0)].append((line, number_chars, value, False))
+        removed: set[int] = set()
+        for entries in columns.values():
+            numbers = [value for _, _, value, _ in entries]
+            if len(entries) < 5 or all(bare for *_, bare in entries):
+                continue  # too short to judge, or nothing but bare numbers
+            if not all(b == a + 1 for a, b in zip(numbers, numbers[1:])):
+                continue  # not a monotone run, so not a numbering column
+            for line, number_chars, _, bare in entries:
+                if bare:
+                    removed.update(id(c) for c in line.chars)
+                else:
+                    for c in line.chars:
+                        if c.x0 - number_chars[-1].x1 < 5:
+                            removed.add(id(c))
+        return removed
+
     def _page_chars(self, page: Any, number: int) -> tuple[list[Ch], list[Ch]]:
         """(flow characters, table-owned characters) of a page.
 
@@ -2304,7 +2357,13 @@ class TaggedPdfConverter:
                             cell.rect = borders.around([ch for ch in cell.chars if ch.page == number] or cell.chars)
 
             flow, labels = take_margin_labels(flow)
-            lines = [ln for ln in group_lines(flow) if not self._skip(plain(line_units(ln)))]
+            lines = group_lines(flow)
+            dropped_numbers = self._margin_number_furniture(lines)
+            if dropped_numbers:
+                lines = [dataclasses.replace(ln, chars=[c for c in ln.chars if id(c) not in dropped_numbers])
+                         for ln in lines]
+                lines = [ln for ln in lines if any(c.text.strip() for c in ln.chars)]
+            lines = [ln for ln in lines if not self._skip(plain(line_units(ln)))]
             blocks = flow_blocks(lines)
             blocks += assign_callouts(blocks, labels, borders.horizontal, self._callouts)
             self._callouts += len(labels)
