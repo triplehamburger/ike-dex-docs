@@ -398,6 +398,15 @@ class DocumentToAsciiDocConverter:
                 "the table content is lost in the conversion"
             )
 
+        # Warn when the docling engine is used on a PDF, as its OCR may be less accurate than the
+        # three-engine vote used by the tagged and layout engines.
+        if extension == ".pdf" and self.last_engine == "docling":
+            self.notes.append(
+                "the docling engine's OCR may be less accurate than the three-engine vote "
+                "(RapidOCR + Tesseract + EasyOCR) used by the tagged and layout engines; "
+                "for picture tables, consider using --engine tagged with --ocr for more accurate results"
+            )
+
         write_images = self._extract_images and images_dir is not None
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
