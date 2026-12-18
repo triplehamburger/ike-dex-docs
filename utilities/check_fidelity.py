@@ -1360,35 +1360,42 @@ def _status(ok: bool) -> str:
 def report(results: dict[str, Any], args: argparse.Namespace) -> bool:
     ok = True
     text = results["text"]
-    gate = text["content_recall"] >= args.min_content and text["order_recall"] >= args.min_order
-    ok &= gate
-    print(f"[{_status(gate)}] Text: {text['pdf_words']} PDF words, {text['adoc_words']} in AsciiDoc")
-    print(
-        f"       content recall {text['content_recall']:.1%} (gate {args.min_content:.1%}), "
-        f"in-order recall {text['order_recall']:.1%} (gate {args.min_order:.1%}), "
-        f"excess words {text['content_excess']:.1%}"
-    )
-    if text["in_cells"]["runs"]:
-        cells = text["in_cells"]
-        print(f"       {cells['words']} words of {cells['runs']} table continuations judged inside their own cell: "
-              f"{cells['in_order']} in order")
-    if text["missing"]:
-        print("       most missing:", ", ".join(f"{w}×{n}" for w, n in text["missing"]))
-    if text["extra"]:
-        print("       most extra:  ", ", ".join(f"{w}×{n}" for w, n in text["extra"]))
-    worst = sorted(
-        (p for p in text["per_page"] if p["words"]),
-        key=lambda p: p["in_order"] / p["words"],
-    )[:5]
-    print("       weakest pages:", ", ".join(
-        f"p{p['page']} {p['in_order'] / p['words']:.0%}" for p in worst))
-
-    if text["image_pages"]:
-        pages = ", ".join(f"p{p} ({share:.0%})" for p, share in text["image_pages"].items())
-        print(f"[WARN] Pictures cover part of {pages}")
+    # Skip the text gate when the PDF is a pure scan (no text layer): the converter legitimately
+    # OCRs the text, but there is nothing to compare it against.
+    if text["pdf_words"] == 0 and text["adoc_words"] > 0 and text["image_pages"]:
+        print(f"[SKIP] Text: PDF has no text layer (scanned), {text['adoc_words']} words from OCR in AsciiDoc")
         print("       Text inside pictures is not in the PDF text layer, so it cannot be checked here;")
-        print("       compare those pages with the page image by hand; an OCR transcription lists the cells to")
-        print("       check in its '// Check' comments, and shows as an AsciiDoc table with no tagged match.")
+        print("       compare those pages with the page image by hand.")
+    else:
+        gate = text["content_recall"] >= args.min_content and text["order_recall"] >= args.min_order
+        ok &= gate
+        print(f"[{_status(gate)}] Text: {text['pdf_words']} PDF words, {text['adoc_words']} in AsciiDoc")
+        print(
+            f"       content recall {text['content_recall']:.1%} (gate {args.min_content:.1%}), "
+            f"in-order recall {text['order_recall']:.1%} (gate {args.min_order:.1%}), "
+            f"excess words {text['content_excess']:.1%}"
+        )
+        if text["in_cells"]["runs"]:
+            cells = text["in_cells"]
+            print(f"       {cells['words']} words of {cells['runs']} table continuations judged inside their own cell: "
+                  f"{cells['in_order']} in order")
+        if text["missing"]:
+            print("       most missing:", ", ".join(f"{w}×{n}" for w, n in text["missing"]))
+        if text["extra"]:
+            print("       most extra:  ", ", ".join(f"{w}×{n}" for w, n in text["extra"]))
+        worst = sorted(
+            (p for p in text["per_page"] if p["words"]),
+            key=lambda p: p["in_order"] / p["words"],
+        )[:5]
+        print("       weakest pages:", ", ".join(
+            f"p{p['page']} {p['in_order'] / p['words']:.0%}" for p in worst))
+
+        if text["image_pages"]:
+            pages = ", ".join(f"p{p} ({share:.0%})" for p, share in text["image_pages"].items())
+            print(f"[WARN] Pictures cover part of {pages}")
+            print("       Text inside pictures is not in the PDF text layer, so it cannot be checked here;")
+            print("       compare those pages with the page image by hand; an OCR transcription lists the cells to")
+            print("       check in its '// Check' comments, and shows as an AsciiDoc table with no tagged match.")
 
     tables = results["tables"]
     if "skipped" in tables:
