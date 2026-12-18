@@ -155,12 +155,38 @@ def unrotate(chars: list[Ch]) -> list[Ch]:
         return chars
     out = []
     for c in chars:
+        # the rot is kept, so the line a run was laid along can be put back where it stood on the page
         if c.rot == 90:  # reads from the bottom up, the tops of the glyphs towards the left
-            out.append(dataclasses.replace(c, x0=-c.bottom, x1=-c.top, top=c.x0, bottom=c.x1, rot=0))
+            out.append(dataclasses.replace(c, x0=-c.bottom, x1=-c.top, top=c.x0, bottom=c.x1))
         elif c.rot == -90:  # reads from the top down, the tops of the glyphs towards the right
-            out.append(dataclasses.replace(c, x0=c.top, x1=c.bottom, top=-c.x1, bottom=-c.x0, rot=0))
+            out.append(dataclasses.replace(c, x0=c.top, x1=c.bottom, top=-c.x1, bottom=-c.x0))
         else:
             out.append(c)
+    return out
+
+
+def _reposition_rotated(lines: list[Line]) -> list[Line]:
+    """unrotate() lays a rotated run along its own direction, which can put it off the page's vertical range.
+    The block must stand where the run stood on the page, so a line of rotated characters is moved back to
+    the band they occupied: reading order is kept, and a rotated block never sorts ahead of the text beside
+    it (a cover title, say)."""
+    out = []
+    for ln in lines:
+        rotated = [c for c in ln.chars if c.rot]
+        if not rotated:
+            out.append(ln)
+            continue
+        if rotated[0].rot == 90:
+            top = min(c.top for c in rotated)
+            bottom = max(c.bottom for c in rotated)
+            x0 = min(-c.x1 for c in rotated)
+            x1 = max(-c.x0 for c in rotated)
+        else:  # rot == -90
+            top = min(c.x0 for c in rotated)
+            bottom = max(c.x1 for c in rotated)
+            x0 = min(-c.bottom for c in rotated)
+            x1 = max(-c.top for c in rotated)
+        out.append(dataclasses.replace(ln, top=top, bottom=bottom, x0=x0, x1=x1))
     return out
 
 
@@ -2357,7 +2383,10 @@ class TaggedPdfConverter:
                             cell.rect = borders.around([ch for ch in cell.chars if ch.page == number] or cell.chars)
 
             flow, labels = take_margin_labels(flow)
-            lines = group_lines(flow)
+            lines = group_lines(unrotate(flow))
+            # A rotated run is laid along its own direction, but it stands where it stood on the page, so a
+            # block of it keeps the page's reading order and never sorts ahead of the text beside it.
+            lines = _reposition_rotated(lines)
             dropped_numbers = self._margin_number_furniture(lines)
             if dropped_numbers:
                 lines = [dataclasses.replace(ln, chars=[c for c in ln.chars if id(c) not in dropped_numbers])
