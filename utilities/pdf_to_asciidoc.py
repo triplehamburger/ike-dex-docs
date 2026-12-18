@@ -258,7 +258,12 @@ def mark_underlines(page: Any, chars: Iterable[Ch]) -> None:
         if not under:
             continue
         top = min(under, key=lambda c: c.top).top
-        row = sorted((c for c in under if abs(c.top - top) <= 0.5 * c.size), key=lambda c: c.x0)
+        # Punctuation that begins after the line ends is sentence punctuation, not part of the marked
+        # run: "underlined phrase," carries a line under "underlined phrase" only, and the comma must not
+        # stand in for its last character when the run is matched against the line's end.
+        row = sorted((c for c in under if abs(c.top - top) <= 0.5 * c.size and c.x0 < x1), key=lambda c: c.x0)
+        if not row:
+            continue
         first, last = row[0], row[-1]
         if not any(c.text.isalnum() for c in row):
             continue  # a full stop or an asterisk the line happens to run under
@@ -279,7 +284,10 @@ def mark_underlines(page: Any, chars: Iterable[Ch]) -> None:
         row.sort(key=lambda c: c.x0)
         for _ in range(2):
             for a, b in zip(row, row[1:]):
-                if b.x0 - a.x1 < 0.2 * a.size and not a.link and not b.link and a.underline != b.underline:
+                # only word characters propagate: a comma that follows an underlined run is sentence
+                # punctuation, not the tail of the run the line was drawn under
+                if (b.x0 - a.x1 < 0.2 * a.size and a.text[-1:].isalnum() and b.text[:1].isalnum()
+                        and not a.link and not b.link and a.underline != b.underline):
                     a.underline = b.underline = True
 
 

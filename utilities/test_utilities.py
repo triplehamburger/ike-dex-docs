@@ -668,6 +668,20 @@ class Underlines(unittest.TestCase):
         m.mark_underlines(self.Page([(109.5, 20, 70)]), chars)  # starts after the "N"
         self.assertTrue(chars[0].underline)
 
+    def test_a_comma_after_the_run_is_not_underlined(self) -> None:
+        # the line ends where "phrase" ends; the comma that follows is sentence punctuation, and it must
+        # not stand in for the run's last character nor pick the underline up from it
+        chars = make_line("underlined phrase, more text", 10, 100, size=10).chars
+        m.mark_underlines(self.Page([(109.5, 10, 82.5)]), chars)  # 5 pt a character, line under the phrase
+        marked = "".join(c.text for c in chars if c.underline)
+        self.assertEqual(marked, "underlined phrase")
+
+    def test_a_full_stop_after_the_run_is_not_underlined(self) -> None:
+        chars = make_line("the word stands.", 10, 100, size=10).chars
+        m.mark_underlines(self.Page([(109.5, 10, 35)]), chars)  # under "the word"
+        marked = "".join(c.text for c in chars if c.underline)
+        self.assertEqual(marked, "the word")
+
     def test_underline_and_link_title_are_written(self) -> None:
         line = make_line("label", 10, 0, size=10)
         for c in line.chars:
