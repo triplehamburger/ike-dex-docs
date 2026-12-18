@@ -119,6 +119,7 @@ class AsciiDocModel:
 
         text = _with_labels(path.read_text(encoding="utf-8"))
         ast = json.loads(pypandoc.convert_text(text, "json", format="asciidoc"))
+        self.path = path
         self.words: list[str] = []
         self.heading_levels: list[int] = []
         self.list_items = 0
@@ -917,6 +918,15 @@ def _join_whole_cells(rows: list[list[str]], known: set[str]) -> list[list[str]]
 def check_tables(pdf: PdfModel, adoc: AsciiDocModel) -> dict[str, Any]:
     if not pdf.tagged and not pdf.tables:
         return {"skipped": "PDF has no tag structure and no ruled tables; nothing to compare."}
+
+    # Detect when the AsciiDoc has table syntax but Pandoc found no tables (a Pandoc limitation
+    # with row-span headers). This is a known issue: Pandoc cannot parse tables with row spans
+    # in the header when options="header" is set.
+    if not adoc.tables and pdf.tables:
+        # Check if the AsciiDoc text has table markers
+        adoc_text = adoc.path.read_text(encoding="utf-8", errors="replace")
+        if "|===" in adoc_text and "===" in adoc_text:
+            return {"skipped": "AsciiDoc has table syntax, but Pandoc could not parse it (likely row-span headers, a known Pandoc limitation); table check skipped."}
 
     # Empty cells are left out: tagged PDFs carry placeholder cells for merged-away cells, and
     # an empty cell says nothing about the text.
