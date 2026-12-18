@@ -158,6 +158,16 @@ def _docx_has_tables(data: bytes) -> bool:
     return "<w:tbl" in content or "<tbl" in content
 
 
+def _pdf_has_images(path: Path) -> bool:
+    """True when the PDF has at least one image on any page (a scanned picture table, say)."""
+    try:
+        import pdfplumber
+        with pdfplumber.open(str(path)) as pdf:
+            return any(page.images for page in pdf.pages)
+    except Exception:
+        return False
+
+
 def _heading_lines(lines: list[str]) -> list[tuple[int, int, str]]:
     """(line index, level, text) for each Markdown heading outside code fences."""
     headings = []
@@ -456,6 +466,10 @@ class DocumentToAsciiDocConverter:
             if self._engine in ("auto", "tagged") and TaggedPdfConverter.usable(pdf_path):
                 layout = False
             elif self._engine in ("auto", "layout") and TaggedPdfConverter.layout_usable(pdf_path):
+                layout = True
+            elif self._engine == "auto" and _pdf_has_images(pdf_path):
+                # A scanned PDF with images may have picture tables; route to the layout engine
+                # so the three-engine vote can run, even though it has no text layer.
                 layout = True
             else:
                 return None
