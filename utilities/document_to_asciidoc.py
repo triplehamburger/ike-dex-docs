@@ -487,7 +487,7 @@ class DocumentToAsciiDocConverter:
             asciidoc = converter.convert()
             self.last_engine = "layout" if (layout or converter.layout) else "tagged"
             self.notes = converter.notes
-            return asciidoc
+            return _clean_escapes(asciidoc)
 
     def _relocate_images(
         self,
