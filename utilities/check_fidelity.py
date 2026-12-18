@@ -871,12 +871,15 @@ def check_text(pdf: PdfModel, adoc: AsciiDocModel) -> dict[str, Any]:
         )
     in_cells = {"runs": len(per_cell), "words": sum(r["words"] for r in per_cell.values()),
                 "in_order": sum(r["in_order"] for r in per_cell.values())}
+    # When the PDF has no words and the AsciiDoc has no words, the order gate is vacuously true.
+    order_recall = 1.0 if pdf_total == 0 and adoc_total == 0 else \
+        (sum(in_order) + in_cells["in_order"]) / max(len(order_tokens) + in_cells["words"], 1)
     return {
         "pdf_words": pdf_total,
         "adoc_words": adoc_total,
         "content_recall": 1 - sum(missing.values()) / max(pdf_total, 1),
         "content_excess": sum(extra.values()) / max(pdf_total, 1),
-        "order_recall": (sum(in_order) + in_cells["in_order"]) / max(len(order_tokens) + in_cells["words"], 1),
+        "order_recall": order_recall,
         "in_cells": in_cells,
         "missing": missing.most_common(12),
         "extra": extra.most_common(12),
