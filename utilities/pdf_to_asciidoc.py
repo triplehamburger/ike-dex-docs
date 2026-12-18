@@ -147,6 +147,7 @@ def make_char(raw: dict, owner: Optional[int], page: int) -> Ch:
         bold=bool(_BOLD_RE.search(font)), italic=bool(_ITALIC_RE.search(font)),
         owner=owner, page=page, rot=rot,
         tagged=bool(raw.get("tagged", True)),
+        underline=bool(raw.get("underline", False)),
     )
 
 
@@ -479,6 +480,18 @@ def render_units(units: Sequence[Unit], *, bold: bool = True) -> str:
     for text, style in resolved:
         if runs and runs[-1][1] == style:
             runs[-1] = (runs[-1][0] + text, style)
+        elif runs and style is not None and runs[-1][1] is not None:
+            # If we're in the middle of a word and the only difference is underline, merge into one run
+            # so that "[.underline]##ED##50" becomes "[.underline]##ED50##" instead of splitting the word
+            prev_text, prev_style = runs[-1]
+            prev_underline = prev_style[4] if len(prev_style) > 4 else False
+            curr_underline = style[4] if len(style) > 4 else False
+            if (prev_underline != curr_underline
+                    and text.isalnum() and prev_text[-1:].isalnum()
+                    and all(a == b for i, (a, b) in enumerate(zip(prev_style, style)) if i != 4)):
+                runs[-1] = (prev_text + text, style)
+            else:
+                runs.append((text, style))
         else:
             runs.append((text, style))
 
