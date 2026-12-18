@@ -186,7 +186,7 @@ def _strip_toc(markdown: str) -> tuple[str, bool]:
     """
     Remove a table-of-contents section from Markdown.
 
-    A section is only removed when it is made up of "title  page-number" lines
+    A section is only removed when it opens with "title  page-number" lines
     (or "Table of Figures"-style list headings), so real content named
     "Contents" is left alone. Returns (markdown, whether a TOC was removed).
     """
@@ -203,11 +203,17 @@ def _strip_toc(markdown: str) -> tuple[str, bool]:
             for i, line in enumerate(lines[start + 1 : end], start + 1)
             if line.strip() and not _IMAGE_RE.search(line)
         ]
-        entries = [i for i, line in body if _TOC_ENTRY_RE.match(line.strip())]
-        if not body or len(entries) < 0.8 * len(body):
+        # The entries are the leading run of "title  page-number" lines; the section ends at the first line
+        # that is not an entry, because a producer (docling) may emit no blank line between the last entry
+        # and the first real heading, so the rest of the section is content, not entries.
+        run = []
+        for i, line in body:
+            if not _TOC_ENTRY_RE.match(line.strip()):
+                break
+            run.append(i)
+        if len(run) < 2:  # fewer than two entries is not a contents list
             continue
-
-        drop = set(entries) | {start}
+        drop = {start, *run}
         kept = [line for i, line in enumerate(lines) if i not in drop]
         return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)), True
 

@@ -1307,5 +1307,85 @@ class UntaggedText(unittest.TestCase):
         self.assertFalse(self.converter([])._tags_lose_body_text())
 
 
+class Contents(unittest.TestCase):
+    """A table-of-contents section is dropped and ``:toc:`` is added. The tagged path finds it from the
+    ``TOC``/``TOCI`` tags; this fixture's producer (Chrome) tags the list as an ordinary bulleted list, so
+    the entries are recognised from their dot-leader shape instead. The docling path strips it from the
+    Markdown."""
+
+    def converter(self) -> m.TaggedPdfConverter:
+        conv = object.__new__(m.TaggedPdfConverter)
+        conv.has_toc = False
+        return conv
+
+    def test_a_untagged_contents_list_is_dropped_and_toc_set(self) -> None:
+        conv = self.converter()
+        title = make_block("Table of Contents", 72, 100)
+        title.kind = "heading"
+        entries = []
+        for text, top in [
+            ("Introduction ......... 1", 120), ("Methods ............. 2", 138), ("Results ............. 3", 156)
+        ]:
+            entries.append(make_block(text, 90, top))
+        body = make_block("Intro text here.", 72, 180)
+        seq = [title, *entries, body]
+        conv._strip_contents(seq)
+        self.assertTrue(conv.has_toc)
+        self.assertEqual([b.units for b in seq], [body.units])
+        self.assertEqual(m.plain(seq[0].units), "Intro text here.")
+
+    def test_a_contents_list_without_a_title_is_kept(self) -> None:
+        conv = self.converter()
+        entries = [make_block("Introduction ......... 1", 90, 120), make_block("Methods ............. 2", 90, 138)]
+        body = make_block("Intro text here.", 72, 180)
+        seq = [*entries, body]
+        conv._strip_contents(seq)
+        self.assertFalse(conv.has_toc)
+        self.assertEqual(len(seq), 3)
+
+    def test_a_real_section_named_contents_is_kept(self) -> None:
+        conv = self.converter()
+        heading = make_block("Contents", 72, 100)
+        heading.kind = "heading"
+        para = make_block("This section describes the contents of the shipment.", 72, 130)
+        seq = [heading, para]
+        conv._strip_contents(seq)
+        self.assertFalse(conv.has_toc)
+        self.assertEqual(len(seq), 2)
+
+    def test_a_single_entry_is_not_a_contents_list(self) -> None:
+        conv = self.converter()
+        title = make_block("Table of Contents", 72, 100)
+        title.kind = "heading"
+        entry = make_block("Introduction ......... 1", 90, 120)
+        body = make_block("Intro text here.", 72, 160)
+        seq = [title, entry, body]
+        conv._strip_contents(seq)
+        self.assertFalse(conv.has_toc)
+        self.assertEqual(len(seq), 3)
+
+    def test_strip_toc_removes_the_leading_entry_run(self) -> None:
+        import document_to_asciidoc as da
+
+        markdown = (
+            "## Document With TOC\n\n## Table of Contents\n\n"
+            "1. Introduction ......... 1\n2. Methods ............. 2\n3. Results ............. 3\n"
+            "1. Introduction\n\nIntro text here.\n"
+        )
+        stripped, had_toc = da._strip_toc(markdown)
+        self.assertTrue(had_toc)
+        self.assertNotIn("Table of Contents", stripped)
+        self.assertNotIn(".....", stripped)
+        self.assertIn("Intro text here.", stripped)
+
+    def test_strip_toc_keeps_a_section_with_fewer_than_two_entries(self) -> None:
+        import document_to_asciidoc as da
+
+        markdown = "## Contents\n\nIntroduction ......... 1\n\nIntro text here.\n"
+        stripped, had_toc = da._strip_toc(markdown)
+        self.assertFalse(had_toc)
+        self.assertIn("Intro text here.", stripped)
+
+
 if __name__ == "__main__":
     unittest.main()

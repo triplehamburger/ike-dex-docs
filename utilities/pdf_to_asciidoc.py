@@ -81,6 +81,15 @@ _CAPTION_RE = re.compile(
 _CONTENTS_TITLE_RE = re.compile(r"^(?:table of|list of)\s+contents\s*$|^contents\s*$", re.IGNORECASE)
 _LIST_TITLE_RE = re.compile(r"^(?:table of|list of)\s+(?P<what>tables|figures|illustrations)\s*$", re.IGNORECASE)
 
+# A line of a contents list that was never tagged TOC/TOCI: the entry text, dot leaders, and the page
+# number. Word and Acrobat tag such a list TOC/TOCI; Chrome exports it as an ordinary bulleted list, so
+# the entries are recognised from their shape instead. Dot leaders are required — a bare run of spaces
+# would also match ordinary prose that ends in a number.
+_TOC_PDF_ENTRY_RE = re.compile(
+    r"^(?P<title>.+?)\s*\.{2,}\s*(?P<page>\d{1,4}|[ivxlcdm]{1,7})\s*$",
+    re.IGNORECASE,
+)
+
 # Tolerances in PDF points.
 _LINE_OVERLAP = 0.4
 _EDGE_TOL = 2.5
@@ -3416,6 +3425,45 @@ class TaggedPdfConverter:
                 block.label_x -= shift_even
                 block.content_x -= shift_even
 
+    def _strip_contents(self, seq: list[Block]) -> None:
+        """Drop a table-of-contents section the producer did not tag ``TOC``/``TOCI`` and set ``has_toc``.
+
+        Word and Acrobat tag a contents list ``TOC``/``TOCI`` and ``_classify`` already drops it there. Chrome
+        exports the same list as an ordinary bulleted list (``L``/``LI``/``Link``), so its entries survive as
+        content and the dot leaders render as ``++...++`` passthrough noise. Here a run of two or more lines
+        that read ``<title> .... <page>`` under a "Table of Contents"/"Contents" title is dropped with that
+        title, and ``has_toc`` is set so ``:toc:`` is added to the header. A run with no such title, or fewer
+        than two entries, is left alone: real content named "Contents" must not be lost."""
+        if self.has_toc:  # the tags already said this is a contents list; _classify dropped it
+            return
+        runs: list[list[int]] = []
+        current: list[int] = []
+        for i, block in enumerate(seq):
+            if (block.kind in ("para", "heading") and block.callout is None and block.listof == ""
+                    and _TOC_PDF_ENTRY_RE.match(plain(block.units).strip())):
+                current.append(i)
+                continue
+            if len(current) >= 2:
+                runs.append(current)
+            current = []
+        if len(current) >= 2:
+            runs.append(current)
+        if not runs:
+            return
+        # The title is the block just before the run; the run is only a contents list when it heads one.
+        for run in runs:
+            start = run[0]
+            previous = seq[start - 1] if start else None
+            if previous is None or previous.kind != "heading":
+                continue
+            if not _CONTENTS_TITLE_RE.match(plain(previous.units).strip()):
+                continue
+            self.has_toc = True
+            drop = {start - 1, *run}
+            for i in sorted(drop, reverse=True):
+                del seq[i]
+            return
+
     def _join(self, body: list[str]) -> str:
         """The written blocks as one text: blank lines between blocks, none between the items of a list."""
         text = ""
@@ -3444,6 +3492,7 @@ class TaggedPdfConverter:
                 "tagged engine; falling back to the layout engine to keep them"
             )
             seq = self._pictures_into_cells(self._resolve_lists(self._attach_captions(self._classify(self._sequence_layout()))))
+        self._strip_contents(seq)
         self._align_margins(seq)
         if self.layout:
             self._cover_title(seq)
