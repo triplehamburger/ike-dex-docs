@@ -514,8 +514,8 @@ def render_units(units: Sequence[Unit], *, bold: bool = True) -> str:
             body = body.replace(",", "&#44;").replace("=", "&#61;")
             if "." in body:
                 body = "{empty}" + body
-            # link: works after any character; a bare address is only taken as a link after a space
-            target = link if link.lower().startswith("mailto:") else "link:" + link
+            # link: works after any character; Asciidoctor requires the link: scheme prefix for all links
+            target = "link:" + link
             tip = f',title="{title.replace(chr(34), chr(39)).replace(chr(93), chr(41))}"' if title else ""
             scheme = re.search(r"https?://$", pieces[-1]) if pieces else None
             if scheme:  # the address was set in two runs; the link carries its own scheme

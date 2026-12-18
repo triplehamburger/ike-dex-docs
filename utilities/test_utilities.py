@@ -578,7 +578,7 @@ class Links(unittest.TestCase):
         line = make_line("a, b", 10, 0, size=10)
         for ch in line.chars:
             ch.link = "mailto:me@example.org"
-        self.assertEqual(m.render_units(m.line_units(line)), "mailto:me@example.org[a&#44; b]")
+        self.assertEqual(m.render_units(m.line_units(line)), "link:mailto:me@example.org[a&#44; b]")
 
     def test_link_text_with_a_dot_is_guarded(self) -> None:
         line = make_line("www.example.org", 10, 0, size=10)
