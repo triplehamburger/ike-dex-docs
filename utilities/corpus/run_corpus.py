@@ -2,6 +2,10 @@
 
     python utilities/corpus/run_corpus.py --pdf-dir <folder with the PDFs> --out <run folder>
 
+By default the runs are the ids of corpus.yaml, and a PDF whose checksum differs is refused. To test
+documents the corpus does not list, give --pdf <path> (repeatable, no checksum) or --all to run every
+PDF in --pdf-dir.
+
 Per PDF it writes <out>/<id>/<id>.adoc, convert.log, fidelity.json, fidelity.log and measure.json,
 then <out>/scorecard.json and <out>/scorecard.md. ike-fidelity runs on its own, so its exit code
 never hides the converted file. Use --repeat to convert twice and report whether the files match.
@@ -59,21 +63,32 @@ def main() -> int:
     ap.add_argument("--corpus", type=Path, default=HERE / "corpus.yaml")
     ap.add_argument("--only", action="append", default=[], help="run only this id (repeatable)")
     ap.add_argument("--repeat", action="store_true", help="convert a second time and compare")
+    ap.add_argument("--pdf", action="append", default=[],
+                    help="run one PDF by path (repeatable); no checksum is required")
+    ap.add_argument("--all", action="store_true",
+                    help="run every PDF in --pdf-dir, whether or not corpus.yaml lists it")
     args = ap.parse_args()
-    if not args.pdf_dir:
-        ap.error("give --pdf-dir or set IKE_CORPUS_DIR")
-    args.pdf_dir = Path(args.pdf_dir)
+    if not args.pdf_dir and not args.pdf:
+        ap.error("give --pdf-dir or IKE_CORPUS_DIR, or a --pdf path")
+    args.pdf_dir = Path(args.pdf_dir) if args.pdf_dir else None
 
-    entries = yaml.safe_load(args.corpus.read_text(encoding="utf-8"))["pdfs"]
+    if args.pdf:
+        entries = [{"id": Path(p).stem, "file": str(Path(p).resolve())} for p in args.pdf]
+    elif args.all:
+        entries = [{"id": p.stem, "file": str(p.resolve())} for p in sorted(args.pdf_dir.glob("*.pdf"))]
+    else:
+        entries = yaml.safe_load(args.corpus.read_text(encoding="utf-8"))["pdfs"]
     card: dict[str, dict] = {}
     for e in entries:
         if args.only and e["id"] not in args.only:
             continue
-        pdf = args.pdf_dir / e["file"]
+        pdf = Path(e["file"]) if args.pdf or args.all else args.pdf_dir / e["file"]
         if not pdf.exists():
-            card[e["id"]] = {"error": f"{pdf} not found"}
+            # the converters run from the utilities folder, so a path given on the command line is
+            # resolved against the folder the harness was started in, not the one it runs from
+            card[e["id"]] = {"error": f"{pdf} not found (paths are resolved against the current folder)"}
             continue
-        if sha256(pdf) != e["sha256"]:
+        if "sha256" in e and sha256(pdf) != e["sha256"]:
             card[e["id"]] = {"error": f"{pdf} has a different checksum"}
             continue
         out = args.out / e["id"]
