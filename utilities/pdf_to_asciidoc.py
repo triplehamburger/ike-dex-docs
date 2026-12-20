@@ -31,6 +31,7 @@ import collections
 import dataclasses
 import re
 import statistics
+import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional, Sequence, Union
 
@@ -118,6 +119,7 @@ class Ch:
     underline: bool = False  # a thin line is drawn right under it
     rot: int = 0  # 90 when the text runs up the page, -90 when it runs down
     tagged: bool = True  # False when the structure tree never tagged this character
+    reversed: bool = False  # inside a ReversedChars marked-content block, so the run is written visually
 
 
 @dataclasses.dataclass
@@ -140,8 +142,13 @@ class Line:
 def _normalize_char(text: str) -> str:
     if text in ("￾", "‑", "‐"):
         return "-"
-    if text == " ":
+    if text == " ":
         return " "
+    # Some producers write a Han character as its Kangxi radical codepoint, which renders identically but
+    # does not match the character on search. Only the radical block is folded: a whole-string NFKC would
+    # also expand the ligatures and super/subscripts other documents rely on staying as written.
+    if "\u2f00" <= text <= "\u2fd5":
+        return unicodedata.normalize("NFKC", text)
     return text
 
 
@@ -157,7 +164,30 @@ def make_char(raw: dict, owner: Optional[int], page: int) -> Ch:
         owner=owner, page=page, rot=rot,
         tagged=bool(raw.get("tagged", True)),
         underline=bool(raw.get("underline", False)),
+        reversed=bool(raw.get("tag") == "ReversedChars"),
     )
+
+
+def _restore_reversed_runs(chars: list[Ch]) -> list[Ch]:
+    """Put a right-to-left region back into logical order.
+
+    A right-to-left script is stored visually (first glyph on the right), so the x0 sort in group_lines
+    reproduces the reversed order. A phrase written in two words is one marked region whose interior space
+    the producer leaves untagged, so the region -- both words and the space between them -- is reversed as
+    a whole. Whitespace outside the region belongs to the text around it and is left where it stands.
+    """
+    marked = [i for i, ch in enumerate(chars) if ch.reversed]
+    if not marked:
+        return chars
+    out = list(chars)
+    start = marked[0]
+    for previous, current in zip(marked, marked[1:]):
+        # two runs are one region while only whitespace lies between them
+        if any(chars[i].text.strip() for i in range(previous + 1, current)):
+            out[start:previous + 1] = reversed(out[start:previous + 1])
+            start = current
+    out[start:marked[-1] + 1] = reversed(out[start:marked[-1] + 1])
+    return out
 
 
 def unrotate(chars: list[Ch]) -> list[Ch]:
@@ -351,7 +381,7 @@ def group_lines(chars: Iterable[Ch]) -> list[Line]:
     for members, (top, bottom) in zip(lines, extents):
         members.sort(key=lambda c: c.x0)
         for group in _split_columns(members):
-            result.append(_line_of(group, top, bottom))
+            result.append(_line_of(_restore_reversed_runs(group), top, bottom))
     result.sort(key=lambda ln: (ln.page, ln.top, ln.x0))
     return result
 
@@ -378,10 +408,22 @@ def line_units(line: Line) -> list[Unit]:
     """(text, style) for each character of a line, with spaces inserted where the layout has gaps."""
     units: list[Unit] = []
     previous: Optional[Ch] = None
+    # A right-to-left run was reversed into logical order by _restore_reversed_runs, so its glyphs now read
+    # left to right while their page positions still run right to left. Inside the run the glyphs are one
+    # contiguous region, so no gap is measured between them; the text after the run continues at the run's
+    # right page edge, so a gap is measured from there rather than from the last glyph, which after the
+    # reversal stands far to the left and would otherwise open a phantom space before the text that follows.
+    run_right: Optional[float] = None
     for ch in line.chars:
         if previous is not None and ch.text.strip() and previous.text.strip():
-            if ch.x0 - previous.x1 > 0.18 * line.size:
+            if previous.reversed:
+                # the gap is measured from the run's right page edge, not from the last glyph of the run
+                if run_right is not None and ch.x0 - run_right > 0.18 * line.size:
+                    units.append((" ", None))
+            elif ch.x0 - previous.x1 > 0.18 * line.size:
                 units.append((" ", None))
+        if ch.reversed:
+            run_right = ch.x1 if run_right is None else max(run_right, ch.x1)
         if not ch.text.strip():
             units.append((" ", None))
         else:

@@ -1401,5 +1401,52 @@ class Contents(unittest.TestCase):
         self.assertIn("Intro text here.", stripped)
 
 
+class Unicode(unittest.TestCase):
+    def test_a_kangxi_radical_folds_to_the_han_character(self) -> None:
+        self.assertEqual(m._normalize_char("\u2f47"), "\u65e5")
+        self.assertEqual(m._normalize_char("\u2f00"), "\u4e00")
+
+    def test_ligatures_and_super_scripts_are_left_as_written(self) -> None:
+        for text in ("\ufb01", "\ufb02", "\u00b2", "\u2082"):
+            self.assertEqual(m._normalize_char(text), text, text)
+
+    def test_a_right_to_left_run_is_put_back_in_logical_order(self) -> None:
+        def ch(text: str, x: float, rev: bool = False) -> m.Ch:
+            return m.Ch(text, x, x + 4, 100, 110, 10, False, False, None, 1, reversed=rev)
+
+        # the page stores the run visually: rightmost glyph first, reading right to left
+        chars = [ch("a", 135, True), ch("b", 140, True), ch("c", 145, True)]
+        out = m._restore_reversed_runs(chars)
+        self.assertEqual("".join(c.text for c in out), "cba")
+
+    def test_a_space_inside_a_region_is_reversed_with_the_words_around_it(self) -> None:
+        def ch(text: str, x: float, rev: bool = False) -> m.Ch:
+            return m.Ch(text, x, x + 4, 100, 110, 10, False, False, None, 1, reversed=rev)
+
+        # a two-word phrase is one marked region; the producer leaves the interior space untagged, so the
+        # region is reversed as a whole and the space comes out between the two words
+        chars = [ch("a", 135, True), ch("b", 140, True), ch(" ", 144), ch("c", 148, True)]
+        out = m._restore_reversed_runs(chars)
+        self.assertEqual("".join(c.text for c in out), "c ba")
+
+    def test_a_gap_of_text_splits_two_runs_into_separate_regions(self) -> None:
+        def ch(text: str, x: float, rev: bool = False) -> m.Ch:
+            return m.Ch(text, x, x + 4, 100, 110, 10, False, False, None, 1, reversed=rev)
+
+        chars = [ch("a", 100, True), ch("b", 105, True), ch("X", 110), ch("c", 115, True), ch("d", 120, True)]
+        out = m._restore_reversed_runs(chars)
+        self.assertEqual("".join(c.text for c in out), "baXdc")
+
+    def test_a_reordered_run_is_never_split_into_words_and_gets_no_phantom_space(self) -> None:
+        def ch(text: str, x: float, rev: bool = False) -> m.Ch:
+            return m.Ch(text, x, x + 4, 100, 110, 10, False, False, None, 1, reversed=rev)
+
+        # a run followed by a period flush against its right edge, then a word a real gap away
+        chars = [ch("a", 135, True), ch("b", 140, True), ch("c", 145, True), ch(".", 149), ch("G", 160)]
+        line = m.group_lines(chars)[0]
+        text = "".join(u[0] for u in m.line_units(line))
+        self.assertEqual(text, "cba. G")
+
+
 if __name__ == "__main__":
     unittest.main()
