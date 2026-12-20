@@ -71,6 +71,9 @@ def main() -> int:
     if not args.pdf_dir and not args.pdf:
         ap.error("give --pdf-dir or IKE_CORPUS_DIR, or a --pdf path")
     args.pdf_dir = Path(args.pdf_dir) if args.pdf_dir else None
+    # the converters run from the utilities folder, so a path given on the command line is resolved
+    # against the folder the harness was started in, not the one it runs from
+    args.out = args.out.resolve()
 
     if args.pdf:
         entries = [{"id": Path(p).stem, "file": str(Path(p).resolve())} for p in args.pdf]
