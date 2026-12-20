@@ -303,6 +303,24 @@ def _run_text(chars: list[dict]) -> str:
     Some producers (browsers) draw words without a space character."""
     out: list[str] = []
     before: Optional[dict] = None
+    # A right-to-left run is stored visually (first glyph on the right), so the characters arrive in the
+    # order they were drawn. Reading them back in that order reproduces the run backwards; the run is
+    # reversed first, as one region, so the text read here is the text a reader sees. The list is copied
+    # first: the caller keeps its own order.
+    reversed_run = any(char.get("tag") == "ReversedChars" for char in chars)
+    if reversed_run:
+        chars = list(chars)
+        marked = [i for i, char in enumerate(chars) if char.get("tag") == "ReversedChars"]
+        start = marked[0]
+        for previous, current in zip(marked, marked[1:]):
+            # two runs are one region while only whitespace lies between them
+            if any(chars[i]["text"].strip() for i in range(previous + 1, current)):
+                chars[start:previous + 1] = reversed(chars[start:previous + 1])
+                start = current
+        chars[start:marked[-1] + 1] = reversed(chars[start:marked[-1] + 1])
+        # the text after the run continues at the run's right page edge: after the reversal the run's last
+        # glyph stands at its left edge, so the jump to what follows reads as a word space that is not there
+        run_right = max(char["x1"] for char in chars if char.get("tag") == "ReversedChars")
     for char in chars:
         size = char.get("size") or 10
         matrix = char.get("matrix") or (1, 0, 0, 1, 0, 0)
@@ -310,6 +328,11 @@ def _run_text(chars: list[dict]) -> str:
             if abs(matrix[1]) > abs(matrix[0]):  # text on its side: the gap is along the page, the line across it
                 gap = (before["top"] - char["bottom"]) if matrix[1] > 0 else (char["top"] - before["bottom"])
                 across = abs(char["x0"] - before["x0"])
+            elif reversed_run and before.get("tag") == "ReversedChars":
+                # inside the run the glyphs are one contiguous region, so no space is measured between them;
+                # after the run the gap is measured from the run's right edge, not from its last glyph
+                gap = char["x0"] - (run_right if char.get("tag") != "ReversedChars" else before["x1"])
+                across = abs(char["top"] - before["top"])
             else:
                 gap, across = char["x0"] - before["x1"], abs(char["top"] - before["top"])
             if gap > 0.18 * size or across > 0.5 * size:
@@ -818,6 +841,32 @@ def _judge_continuations(pdf: PdfModel, adoc: AsciiDocModel) -> dict[tuple[int, 
     return judged
 
 
+def _reordered_right_to_left(tagged: collections.Counter, untagged: collections.Counter) -> collections.Counter:
+    """Words the text layer holds and the tags lack, which are a right-to-left run the two sources merely
+    read in different orders.
+
+    The tag tree stores a right-to-left run visually and the converter restores logical order, while the
+    text layer keeps the visual order. A word whose letters are the same in either order is not an
+    omission: the run is present, only written differently. Only right-to-left words are compared, so an
+    ordinary word the tags left out is never cancelled by a coincidental anagram."""
+    def is_rtl(word: str) -> bool:
+        return any("\u0590" <= char <= "\u08ff" or "\ufb50" <= char <= "\ufdff" for char in word)
+
+    def letters(word: str) -> str:
+        return "".join(sorted(word))
+
+    tagged_letters = collections.Counter(letters(w) for w in tagged if is_rtl(w))
+    found: collections.Counter[str] = collections.Counter()
+    for word, count in untagged.items():
+        if not is_rtl(word):
+            continue
+        key = letters(word)
+        if tagged_letters[key]:
+            found[word] = min(count, tagged_letters[key])
+            tagged_letters[key] -= found[word]
+    return found
+
+
 def check_text(pdf: PdfModel, adoc: AsciiDocModel) -> dict[str, Any]:
     # A tagged PDF's tag tree gives the expected words in reading order, leaving out untagged text
     # (letterhead, headers, footers) and contents lists. Its drawing order is not used: it can put a
@@ -868,7 +917,27 @@ def check_text(pdf: PdfModel, adoc: AsciiDocModel) -> dict[str, Any]:
     title_extra = collections.Counter(tokens(adoc.title)) - pdf_counts if adoc.title else collections.Counter()
     if title_extra:
         extra = extra - title_extra
-    pdf_total, adoc_total = sum(pdf_counts.values()), len(adoc.words)
+    # The tags are one source and the converter reads them, so a word the producer left out of the tree
+    # is invisible here: the converter loses it and the check loses it with it. The text layer is a
+    # second, independent source; words it holds that the tags lack are counted against the check, so a
+    # shared omission still fails. Furniture lines are excluded, as they are everywhere else.
+    #
+    # A right-to-left run is the one place the two sources may disagree without either being wrong: the
+    # tag tree stores the run visually and the converter restores logical order, while the text layer
+    # keeps the visual order. The run's words are compared as sorted sequences, so a reordered run is not
+    # reported as an omission.
+    untagged = collections.Counter()
+    if pdf.tag_page_words is not None:
+        tagged_words = collections.Counter(w for page in pdf.tag_page_words for w in page)
+        layer_words = collections.Counter(w for page in pdf.page_words for w in page)
+        # a ruled table repeats its header row on each page; the tags already leave the repeats out, so
+        # the layer's copies are not words the producer omitted
+        untagged = layer_words - tagged_words - repeated - collections.Counter(pdf.tag_repeated_words)
+        reordered = _reordered_right_to_left(tagged_words, untagged)
+        if reordered:
+            untagged -= reordered
+            pdf_counts += reordered
+    pdf_total, adoc_total = sum(pdf_counts.values()) + sum(untagged.values()), len(adoc.words)
 
     per_page = []
     for page in range(1, pdf.page_count + 1):
@@ -886,12 +955,13 @@ def check_text(pdf: PdfModel, adoc: AsciiDocModel) -> dict[str, Any]:
     return {
         "pdf_words": pdf_total,
         "adoc_words": adoc_total,
-        "content_recall": 1 - sum(missing.values()) / max(pdf_total, 1),
+        "content_recall": 1 - (sum(missing.values()) + sum(untagged.values())) / max(pdf_total, 1),
         "content_excess": sum(extra.values()) / max(pdf_total, 1),
         "order_recall": order_recall,
         "in_cells": in_cells,
         "missing": missing.most_common(12),
         "extra": extra.most_common(12),
+        "untagged": untagged.most_common(12),
         "per_page": per_page,
         "image_pages": {str(k): round(v, 2) for k, v in pdf.image_pages.items()},
         "furniture_lines": sorted(pdf.furniture)[:8],
@@ -1393,6 +1463,9 @@ def report(results: dict[str, Any], args: argparse.Namespace) -> bool:
                   f"{cells['in_order']} in order")
         if text["missing"]:
             print("       most missing:", ", ".join(f"{w}×{n}" for w, n in text["missing"]))
+        if text.get("untagged"):
+            print("       untagged (in the text layer, not in the tags):",
+                  ", ".join(f"{w}×{n}" for w, n in text["untagged"]))
         if text["extra"]:
             print("       most extra:  ", ", ".join(f"{w}×{n}" for w, n in text["extra"]))
         worst = sorted(

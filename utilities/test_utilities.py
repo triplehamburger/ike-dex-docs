@@ -822,7 +822,7 @@ class TableContinuations(unittest.TestCase):
             page_count=2, tag_runs=[(p, m, cf.tokens(t)) for p, m, t in runs], mcid_chars=chars,
             tag_page_words=[cf.tokens("alpha beta gamma delta epsilon"), cf.tokens("theta iota kappa lambda")],
             continuations={(2, 3)}, repeated_header_words=[], tag_repeated_words=[], image_pages={},
-            furniture=set(), layout_order_words=None)
+            furniture=set(), layout_order_words=None, page_words=[])
         words = [w for row in adoc_cells for c in row for w in cf.tokens(c)]
         adoc = types.SimpleNamespace(words=words, tables=[{"rows": adoc_cells, "spans": 0}], title="")
         return pdf, adoc
@@ -843,6 +843,52 @@ class TableContinuations(unittest.TestCase):
         result = cf.check_text(pdf, adoc)
         self.assertEqual(result["in_cells"]["runs"], 0)
         self.assertEqual(result["order_recall"], 1.0)  # still in order as a whole
+
+
+class IndependentSource(unittest.TestCase):
+    """The checker reads a tagged PDF's words from the structure tree, which the converter also reads; a
+    word the producer left out of the tree is invisible to both. The text layer is the second source."""
+
+    @staticmethod
+    def _stub(tag_words: list[list[str]], layer_words: list[list[str]], adoc_words: list[str]) -> tuple[Any, Any]:
+        import types
+
+        pdf = types.SimpleNamespace(
+            page_count=len(tag_words), tag_runs=[], mcid_chars={},
+            tag_page_words=[cf.tokens(" ".join(p)) for p in tag_words],
+            continuations=set(), repeated_header_words=[],
+            tag_repeated_words=[], image_pages={}, furniture=set(), layout_order_words=None,
+            page_words=[cf.tokens(" ".join(p)) for p in layer_words])
+        adoc = types.SimpleNamespace(words=adoc_words, tables=[], title="")
+        return pdf, adoc
+
+    def test_a_word_the_tags_lose_is_counted_against_the_check(self) -> None:
+        # the tags and the converter both drop "jumps"; the text layer keeps it
+        pdf, adoc = self._stub([["the quick brown"]], [["the quick brown jumps"]], ["the", "quick", "brown"])
+        result = cf.check_text(pdf, adoc)
+        self.assertEqual(result["untagged"], [("jumps", 1)])
+        self.assertLess(result["content_recall"], 1.0)
+
+    def test_a_word_both_sources_have_is_not_reported(self) -> None:
+        pdf, adoc = self._stub([["the quick brown"]], [["the quick brown"]], ["the", "quick", "brown"])
+        result = cf.check_text(pdf, adoc)
+        self.assertEqual(result["untagged"], [])
+        self.assertEqual(result["content_recall"], 1.0)
+
+    def test_a_reordered_right_to_left_run_is_not_an_omission(self) -> None:
+        # the tag tree stores the run visually, the converter reads it logically, the layer keeps it visual
+        pdf, adoc = self._stub([["Arabic تبادل الأجهزة"]], [["Arabic األجهزة تبادل"]],
+                               ["arabic", "تبادل", "الأجهزة"])
+        result = cf.check_text(pdf, adoc)
+        self.assertEqual(result["untagged"], [])
+        self.assertEqual(result["content_recall"], 1.0)
+
+    def test_an_ordinary_word_is_not_cancelled_by_a_coincidental_anagram(self) -> None:
+        # "stop" and "pots" are anagrams; only right-to-left words may cancel
+        pdf, adoc = self._stub([["pots"]], [["stop"]], ["stop"])
+        result = cf.check_text(pdf, adoc)
+        self.assertEqual(result["untagged"], [("stop", 1)])
+        self.assertLess(result["content_recall"], 1.0)
 
 
 class Tables2(unittest.TestCase):
