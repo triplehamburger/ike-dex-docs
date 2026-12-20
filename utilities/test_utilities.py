@@ -713,6 +713,34 @@ class ListsOf(unittest.TestCase):
         self.assertEqual(m.TaggedPdfConverter._resolve_lists([title]), [])
 
 
+class VectorRegions(unittest.TestCase):
+    class Page:
+        width, height = 612.0, 792.0
+
+        def __init__(self, curves: list, rects: list) -> None:
+            self.curves = [{"x0": a, "top": b, "x1": c, "bottom": d} for a, b, c, d in curves]
+            self.rects = [{"x0": a, "top": b, "x1": c, "bottom": d} for a, b, c, d in rects]
+
+    def test_a_symbol_on_a_filled_rectangle_is_a_picture(self) -> None:
+        # an inline SVG drawn as a filled rect with a circle and a label on it
+        page = self.Page(curves=[(137.2, 168.7, 182.2, 213.7)], rects=[(84.7, 153.7, 234.7, 228.7)])
+        self.assertEqual(m.vector_regions(page), [(84.7, 153.7, 234.7, 228.7)])
+
+    def test_several_curves_are_still_one_region(self) -> None:
+        # two circles 10 pt apart merge into one region (the grouping tolerance is 6 pt)
+        page = self.Page(curves=[(10, 10, 30, 30), (36, 10, 56, 30)], rects=[])
+        self.assertEqual(m.vector_regions(page), [(10.0, 10.0, 56.0, 30.0)])
+
+    def test_a_group_of_rectangles_alone_is_not_a_picture(self) -> None:
+        # a ruled table: borders, no curves
+        page = self.Page(curves=[], rects=[(10, 10, 100, 12), (10, 40, 100, 42), (10, 10, 12, 42)])
+        self.assertEqual(m.vector_regions(page), [])
+
+    def test_a_thin_rule_is_not_a_picture(self) -> None:
+        page = self.Page(curves=[], rects=[(10, 10, 300, 10.7)])
+        self.assertEqual(m.vector_regions(page), [])
+
+
 class Checker(unittest.TestCase):
     def test_blank_pictures_are_found(self) -> None:
         import tempfile

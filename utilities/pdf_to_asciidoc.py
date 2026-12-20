@@ -1275,7 +1275,8 @@ def vector_regions(page: Any) -> list[tuple[float, float, float, float]]:
     """Areas of a page drawn with curves: logos, symbols, icons and diagrams that are paths, not images.
     Curves (and the filled shapes beside them) are grouped where they lie within a few points of each
     other. Borders and rules are thin and ignored; a group of rectangles alone is a table or a text
-    box, not a picture, and a group needs several curves to be one."""
+    box, not a picture. A group needs several curves to be one, or a single curve filling a filled
+    rectangle: that combination is a symbol on a badge, not a ruled table."""
     objects = []
     for kind in ("curves", "rects"):
         for item in getattr(page, kind):
@@ -1297,9 +1298,12 @@ def vector_regions(page: Any) -> list[tuple[float, float, float, float]]:
     found = []
     for group in groups:
         curves = sum(1 for m in group if m[0] == "curves")
+        rects = sum(1 for m in group if m[0] == "rects")
         x0, top = max(min(m[1] for m in group), 0.0), max(min(m[2] for m in group), 0.0)
         x1, bottom = min(max(m[3] for m in group), page.width), min(max(m[4] for m in group), page.height)
-        if curves >= 2 and 2 * curves >= len(group) and len(group) <= 80 and x1 - x0 >= 10 and bottom - top >= 10:
+        enough = curves >= 2 and 2 * curves >= len(group)
+        symbol = curves == 1 and rects == 1 and len(group) == 2
+        if (enough or symbol) and len(group) <= 80 and x1 - x0 >= 10 and bottom - top >= 10:
             found.append((x0, top, x1, bottom))
     return found
 
